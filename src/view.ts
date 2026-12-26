@@ -15,7 +15,7 @@ export interface View {
   callback?: string;
   names: Record<string, string>;
   phones: Record<string, { phone: string; source?: string; url?: string }>;
-  plans: Pick<CallPlan, "id" | "businessId" | "kind" | "state" | "opening" | "task" | "note" | "leverage">[];
+  plans: Pick<CallPlan, "id" | "businessId" | "kind" | "state" | "opening" | "task" | "brief" | "permissions" | "note" | "leverage">[];
   /** Failed calls the owner may try once more. */
   retry: string[];
   record?: { businessId: string; kind: CallPlan["kind"]; lines: Line[]; slips: Slip[] };
@@ -43,8 +43,8 @@ export function viewOf(haggle: Haggle, status: { live: boolean; linked: boolean 
     callback: job.callback,
     names,
     phones: Object.fromEntries(businesses.map(({ id, phone, source, url }) => [id, { phone, ...(source ? { source } : {}), ...(url ? { url } : {}) }])),
-    plans: plans.map(({ id, businessId, kind, state, opening, task, note, leverage }) => ({
-      id, businessId, kind, state, opening, task, ...(note ? { note } : {}), ...(leverage ? { leverage } : {}),
+    plans: plans.map(({ id, businessId, kind, state, opening, task, brief, permissions, note, leverage }) => ({
+      id, businessId, kind, state, opening, task, brief, permissions, ...(note ? { note } : {}), ...(leverage ? { leverage } : {}),
     })),
     retry: plans.filter((plan) => plan.state === "failed" && !plan.id.endsWith("-again") && !plans.some((other) => other.id === `${plan.id}-again`)).map((plan) => plan.id),
     ...(record ? { record: { businessId: record.businessId, kind: record.kind, lines: record.lines, slips: record.slips } } : {}),

@@ -18,7 +18,7 @@ const act: Act = async (action, data) => {
   const id = data["id"] ?? "";
 
   if (action === "approve") {
-    void haggle.approve(id, { opening: data["opening"] ?? "", task: data["task"] ?? "" });
+    void haggle.approve(id, { opening: data["opening"] ?? "", task: data["task"] ?? "", brief: data.brief, permissions: data.permissions });
   } else if (action === "skip") {
     haggle.skip(id);
   } else if (action === "retry") {

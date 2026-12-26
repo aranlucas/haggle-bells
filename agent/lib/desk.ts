@@ -61,6 +61,7 @@ export class Desk {
       this.signIn = signIn;
       this.phone = new DigitsCaller({
         origin: gateway,
+        structuredCalls: process.env["HAGGLE_STRUCTURED_CALLS"] === "yes",
         token: () => signIn.token(),
         fetch: callAgentFetch,
       });

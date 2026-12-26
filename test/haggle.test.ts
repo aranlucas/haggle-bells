@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { checked, postsFor, textOf } from "../src/posts.ts";
 import { test } from "node:test";
+import { callFields, sections } from "../src/brief.ts";
 import { auditCall } from "../src/audit.ts";
 import { DigitsCaller } from "../src/digits.ts";
 import { Haggle } from "../src/engine.ts";
@@ -239,7 +240,7 @@ test("the call agent gets one guarded request and its log becomes a result", asy
   assert.equal(done.reached, true);
   assert.deepEqual(done.lines.map((line) => line.speaker), ["agent", "business"]);
   assert.deepEqual(sent[0]?.body, {
-    phone_number: suds.phone, first_sentence: plan.opening, task: plan.task, max_ai_seconds: 420,
+    phone_number: suds.phone, first_sentence: plan.opening, task: [plan.task, ...sections(plan)].join("\n\n"), max_ai_seconds: 420,
     idempotency_key: "haggle-bells-quote-suds", expected_line: "+12065550199",
   });
   assert.equal(sent[0]?.auth, "Bearer t");
@@ -327,4 +328,51 @@ test("a call that never reached a price gets a short post", async () => {
   const [post] = postsFor(haggle.state);
   assert.equal(post?.headline, "No firm price yet");
   assert.equal(post.points.length, 1);
+});
+
+test("brief lists are bounded and invalid instructions are never truncated", () => {
+  for (const values of [[], ["  "], ["a\nb"], ["a\rb"], ["a\u2028b"], ["x".repeat(501)], Array(11).fill("x")]) {
+    assert.equal(callFields.safeParse({ permissions: { deny: values } }).success, false);
+  }
+  assert.ok(callFields.safeParse({ brief: { questions: Array(10).fill("x".repeat(500)) } }).success);
+  assert.deepEqual(callFields.parse({ task: "legacy" }), {});
+  assert.throws(() => planQuote({ ...practiceJob, request: "pads\nbook them" }, suds, "x"), /single-line/);
+});
+
+test("callbacks share only verified prices and carry the outstanding questions", () => {
+  const target = readQuote(practiceJob, suds, result({ total_price: "$250", ...yes, includes_pads: "no" }, "$250"));
+  const rival = readQuote(practiceJob, potato, result({ total_price: "$180", ...yes }, "$180"));
+  const plan = planBargain(practiceJob, suds, target, [target, rival], "b");
+  assert.ok(plan.brief?.facts?.includes(plan.leverage!.claim));
+  assert.ok(plan.brief?.questions?.includes(target.problems[0]!.ask!));
+  assert.doesNotMatch(JSON.stringify(plan.brief), /700|Arango/);
+  assert.ok(!JSON.stringify(plan.brief).includes(potato.name));
+  const unheard = readQuote(practiceJob, suds, result({ total_price: "$250", ...yes }, "$220"));
+  assert.doesNotMatch(JSON.stringify(planBargain(practiceJob, suds, unheard, [], "b")), /250/);
+});
+
+test("a rejected or ambiguous create never triggers a second POST or loses rules", async () => {
+  const job = { ...practiceJob, line: "+12065550199", callback: "+12065550199" };
+  const plan = planQuote(job, suds, "once");
+  for (const structuredCalls of [false, true]) {
+    for (const status of [400, 503]) {
+      let posts = 0;
+      const caller = new DigitsCaller({
+        origin: "https://calls.example", structuredCalls, token: async () => "fake",
+        fetch: async (_, init) => {
+          posts++;
+          const body = JSON.parse(String(init?.body));
+          assert.equal(body.idempotency_key, "haggle-bells-once");
+          assert.deepEqual(body.permissions, structuredCalls ? plan.permissions : undefined);
+          assert.deepEqual(body.brief, structuredCalls ? plan.brief : undefined);
+          assert.match(body.task, /explicit owner approval each time/);
+          assert.match(body.task, /Deny overrides ask/);
+          for (const section of sections(plan)) assert.ok(body.task.includes(section));
+          return new Response(null, { status });
+        },
+      });
+      await assert.rejects(caller.call(plan, suds, () => {}, job), new RegExp(String(status)));
+      assert.equal(posts, 1);
+    }
+  }
 });

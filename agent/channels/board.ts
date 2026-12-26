@@ -1,12 +1,13 @@
 import { defineChannel, GET, POST } from "eve/channels";
 import { z } from "zod";
+import { callFields } from "../../src/brief.ts";
 import { NotAllowed } from "../../src/engine.ts";
 import { PlanError } from "../../src/plan.ts";
 import { SignInError } from "../../src/signin.ts";
 import { desk, DeskError, KNOCK_HEADER, OWNER_COOKIE, type Desk } from "../lib/desk.ts";
 
 const HEADERS = { "Cache-Control": "no-store" };
-const approval = z.object({ id: z.string(), opening: z.string(), task: z.string() });
+const approval = callFields.extend({ id: z.string(), opening: z.string(), task: z.string() });
 const planId = z.object({ id: z.string() });
 const pick = z.object({ businessId: z.string() });
 

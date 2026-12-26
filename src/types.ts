@@ -1,3 +1,4 @@
+import type { CallFields } from "./brief.ts";
 import type { Cents } from "./money.ts";
 
 /** One thing the price has to include, e.g. { key: "haul_away", label: "hauling away the old one" }. */
@@ -58,7 +59,7 @@ export interface Quote {
 /** The only outside price the assistant may mention, and the exact words for it. */
 export interface Leverage { cents: Cents; fromBusinessId: string; claim: string }
 
-export interface CallPlan {
+export interface CallPlan extends CallFields {
   id: string;
   businessId: string;
   kind: "quote" | "bargain";

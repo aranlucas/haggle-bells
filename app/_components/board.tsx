@@ -1,12 +1,16 @@
 "use client";
 
 import { useState, type ReactNode } from "react";
+import { sections, type CallFields } from "../../src/brief.ts";
 import { dollars } from "../../src/money.ts";
 import type { View, ViewQuote } from "../../src/view.ts";
 import { Pinboard } from "./pinboard.tsx";
 import { sweater } from "./sweater.ts";
 
-export type Act = (action: "approve" | "hangup" | "skip" | "retry" | "choose" | "signin", data: Record<string, string>) => Promise<void>;
+export type Act = (
+  action: "approve" | "hangup" | "skip" | "retry" | "choose" | "signin",
+  data: CallFields & { id?: string; businessId?: string; opening?: string; task?: string },
+) => Promise<void>;
 
 function cheapest(view: View) {
   return view.quotes.filter((quote) => quote.usable).sort((a, b) => (a.total ?? 0) - (b.total ?? 0))[0];
@@ -59,6 +63,7 @@ function Shops({ view, act }: { readonly view: View; readonly act: Act }) {
       <ul className="shops">
         {first.map((plan) => {
           const shop = view.phones[plan.businessId];
+    const { id, opening, task, brief, permissions } = plan;
 
           return (
             <li key={plan.id}>
@@ -113,12 +118,13 @@ function Next({ view, act }: { readonly view: View; readonly act: Act }) {
     title = `Talking to ${name(calling.businessId)}`;
     body = (
       <>
-        <p>{view.live ? "If it needs you, the question shows up on your call agent's Calls page." : "This call is pretend. The next one waits for your OK."}</p>
+        <p>{view.live ? "Answer each request on your call agent's Calls page. Silence means no. It can’t book or pay." : "This call is pretend. The next one waits for your OK."}</p>
         <Do id="hangup" key={calling.id} run={() => act("hangup", { id: calling.id })}>Hang up</Do>
       </>
     );
   } else if (plan) {
     const shop = view.phones[plan.businessId];
+    const { id, opening, task, brief, permissions } = plan;
     title = `${plan.kind === "bargain" ? "Call back" : "Call"} ${name(plan.businessId)}?`;
     body = (
       <>
@@ -135,12 +141,14 @@ function Next({ view, act }: { readonly view: View; readonly act: Act }) {
         </p>
         {view.callback ? <p>Shops get <b className="number">{tidy(view.callback)}</b> to call back, {view.live ? "the number your call agent dials from" : "a made-up number for practice"}.</p> : null}
         <blockquote>{plan.opening}</blockquote>
+        {plan.permissions && <p>Quotes only. A change of scope needs your OK each time. No bookings or payments.</p>}
         <details>
           <summary>Everything it's told</summary>
+          {sections(plan).map((section) => <pre key={section}>{section}</pre>)}
           <pre>{plan.task}</pre>
         </details>
         <div className="row">
-          <Do id="go" key={plan.id} run={() => act("approve", { id: plan.id, opening: plan.opening, task: plan.task })}>
+          <Do id="go" key={plan.id} run={() => act("approve", { id, opening, task, brief, permissions })}>
             {view.live ? "Place this real call" : "Place practice call"}
           </Do>
           <Do quiet run={() => act("skip", { id: plan.id })}>Skip</Do>

@@ -1,3 +1,4 @@
+import { callFields, sections } from "./brief.ts";
 import { PRACTICE_CALLBACK } from "./practice.ts";
 import type { Business, Caller, CallPlan, CallResult, Job, Line } from "./types.ts";
 
@@ -16,6 +17,7 @@ export interface DigitsOptions {
   origin: string;
   /** Returns a fresh access token. It is asked for before every request, since tokens are short-lived. */
   token: () => Promise<string>;
+  structuredCalls?: boolean;
   maxSeconds?: number;
   retryMs?: number;
   fetch?: typeof fetch;
@@ -50,11 +52,17 @@ export class DigitsCaller implements Caller {
       throw new Error("You hung up before it dialled.");
     }
 
+    // Choose before POST. Even a failed response may have started a call.
+    const fields = callFields.parse(plan);
+    // Keep the reviewed instructions intact even if an older gateway ignores unknown keys.
+    const task = [plan.task, ...sections(fields)].join("\n\n");
+
     // The plan's id is the duplicate guard: repeating this request can never dial twice.
     const created = await this.request<{ call_id: string }>("/v1/calls", {
       phone_number: business.phone,
       first_sentence: plan.opening,
-      task: plan.task,
+      task,
+      ...(this.options.structuredCalls ? fields : {}),
       max_ai_seconds: this.options.maxSeconds ?? 420,
       idempotency_key: `haggle-bells-${plan.id}`,
       // The gateway refuses before dialling if the line changed since the job was planned.
