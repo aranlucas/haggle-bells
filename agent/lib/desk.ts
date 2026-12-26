@@ -13,6 +13,10 @@ export class DeskError extends Error {}
 
 export const OWNER_COOKIE = "haggle_owner";
 
+interface Owner { key: string; claimed: boolean }
+
+const DOOR_OPEN_MS = 10 * 60_000;
+
 /** Holds the one haggle in progress. The board and the chat tools share it. */
 export class Desk {
   readonly self = (process.env["HAGGLE_URL"] ?? "http://localhost:3000").replace(/\/$/, "");
@@ -22,12 +26,15 @@ export class Desk {
   private readonly board: PrivateFile<State>;
   private readonly caller: Caller;
   private haggle: Haggle | undefined;
-  private ownerKey = "";
+  private readonly keys: PrivateFile<Owner>;
+  private owner: Owner = { key: "", claimed: true };
+  private doorOpenUntil = 0;
   private writing: Promise<void> = Promise.resolve();
 
   private constructor() {
     const gateway = process.env["HAGGLE_GATEWAY"]?.replace(/\/$/, "");
     this.live = gateway !== undefined;
+    this.keys = new PrivateFile<Owner>(path.join(this.data, "owner.json"));
     this.board = new PrivateFile<State>(path.join(this.data, this.live ? "board.json" : "practice.json"));
 
     if (gateway === undefined) {
@@ -53,15 +60,15 @@ export class Desk {
 
   static async open(): Promise<Desk> {
     const desk = new Desk();
-    const keys = new PrivateFile<{ key: string }>(path.join(desk.data, "owner.json"));
-    let owner = await keys.read();
+    const owner = await desk.keys.read();
 
-    if (!owner) {
-      owner = { key: randomBytes(32).toString("base64url") };
-      await keys.write(owner);
+    if (owner) {
+      desk.owner = owner;
+    } else {
+      desk.owner = { key: randomBytes(32).toString("base64url"), claimed: false };
+      await desk.keys.write(desk.owner);
     }
 
-    desk.ownerKey = owner.key;
     const saved = await desk.board.read();
 
     if (saved) {
@@ -78,7 +85,7 @@ export class Desk {
   }
 
   isOwnerKey(key: string): boolean {
-    return same(key, this.ownerKey);
+    return same(key, this.owner.key);
   }
 
   isOwner(request: Request): boolean {
@@ -86,6 +93,31 @@ export class Desk {
     const cookie = cookies.find((candidate) => candidate.startsWith(`${OWNER_COOKIE}=`))?.slice(OWNER_COOKIE.length + 1);
 
     return cookie !== undefined && this.isOwnerKey(cookie);
+  }
+
+  /**
+   * On a private address, where the host already lets in only the owner, the first browser to ask
+   * becomes theirs. After that the door stays shut unless they open it again for another device.
+   */
+  canClaim(): boolean {
+    return process.env["HAGGLE_FIRST_VISIT"] === "yes" && (!this.owner.claimed || Date.now() < this.doorOpenUntil);
+  }
+
+  /** Takes the open place, once, and returns the key for that browser's cookie. */
+  async claim(): Promise<string> {
+    if (!this.canClaim()) {
+      throw new DeskError("Haggle Bells already has its owner. Open the door from the device you used first.");
+    }
+
+    this.doorOpenUntil = 0;
+    this.owner = { ...this.owner, claimed: true };
+    await this.keys.write(this.owner);
+
+    return this.owner.key;
+  }
+
+  openDoor(): void {
+    this.doorOpenUntil = Date.now() + DOOR_OPEN_MS;
   }
 
   async view(): Promise<View> {

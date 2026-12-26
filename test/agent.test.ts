@@ -91,7 +91,7 @@ async function start(): Promise<void> {
     env: {
       ...process.env,
       FAKE_WORLD: `http://127.0.0.1:${(server.address() as AddressInfo).port}`,
-      HAGGLE_URL: SELF, HAGGLE_GATEWAY: GATEWAY, HAGGLE_CALLER: "Lucas Arango", HAGGLE_CALLBACK: "+12065550100", HAGGLE_DATA: path.join(directory, "data"),
+      HAGGLE_URL: SELF, HAGGLE_GATEWAY: GATEWAY, HAGGLE_CALLER: "Lucas Arango", HAGGLE_CALLBACK: "+12065550100", HAGGLE_DATA: path.join(directory, "data"), HAGGLE_FIRST_VISIT: "yes",
     },
     detached: true,
   });
@@ -168,6 +168,20 @@ test("strangers can neither look, chat nor press", async () => {
   assert.match(entered.headers.get("set-cookie") ?? "", /HttpOnly; SameSite=Lax; Path=\/; Max-Age=\d+; Secure/);
 });
 
+test("the first visitor becomes the owner, and later ones need the owner to open the door", async () => {
+  const claim = (origin = SELF) => press("claim", {}, { cookie: "", origin });
+  assert.equal(((await (await get("", {})).json()) as { claim: boolean }).claim, true);
+  assert.equal((await claim("https://evil.example")).status, 403);
+  const first = await claim();
+  assert.equal(first.status, 200);
+  assert.match(first.headers.get("set-cookie") ?? "", new RegExp(`haggle_owner=${key}; HttpOnly`));
+  assert.equal((await claim()).status, 409);
+  assert.equal((await press("door", {}, { cookie: "" })).status, 401);
+  assert.equal((await press("door", {})).status, 200);
+  assert.equal((await claim()).status, 200);
+  assert.equal((await claim()).status, 409);
+});
+
 test("chat fills the board but has no way to place a call", async () => {
   await say([{ name: "plan_haggle", input: JOB }]);
   const board = await view();
@@ -222,4 +236,5 @@ test("a restart keeps the quotes and never redials a call that was running", asy
   assert.deepEqual(board.plans.slice(0, 2).map((plan) => plan.state), ["done", "failed"]);
   assert.equal(board.quotes[0]?.total, TOTAL);
   assert.equal(world.dialled.length, 1);
+  assert.equal((await press("claim", {}, { cookie: "" })).status, 409);
 });

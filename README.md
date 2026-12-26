@@ -24,12 +24,13 @@ Built with [eve](https://eve.dev) for the agent and Next.js for the screen. Node
 | `HAGGLE_CALLER`, `HAGGLE_CALLBACK` | Your full name and the number shops can reach you at, both said on every call. Needed for real calls. |
 | `HAGGLE_LINE` | Optional: refuse to call if the outgoing line has changed. |
 | `HAGGLE_DATA` | Where quotes, the sign-in and the owner key are kept. Default `.data`. |
+| `HAGGLE_FIRST_VISIT` | Set to `yes` only on an address the host keeps private, such as a Sprite's. The first browser to open it becomes the owner's, and you can let in one more device at a time. |
 | `ZEROROUTER_API_KEY` | Key for the chat model. |
 | `HAGGLE_MODEL_URL` | Optional: another OpenAI-compatible address for the chat model, such as a Sprites connector that adds the key itself. |
 
 On a Sprite, run `./sprite-start.sh` as the service on port 8080. It clears an agent left over from a killed run first.
 
-Open `HAGGLE_URL/eve/v1/board/owner?key=...` once with the key from `.data/owner.json`. Nobody else can see, chat or press anything. `npm run build:preview` writes a one-file practice page that runs with no server.
+Without that, open `HAGGLE_URL/eve/v1/board/owner?key=...` once with the key from `.data/owner.json`. Nobody else can see, chat or press anything. `npm run build:preview` writes a one-file practice page that runs with no server.
 
 ## Where things are
 
