@@ -1,3 +1,4 @@
+import { PRACTICE_CALLBACK } from "./practice.ts";
 import type { Business, Caller, CallPlan, CallResult, Job, Line } from "./types.ts";
 
 interface CallLog {
@@ -39,7 +40,12 @@ export class DigitsCaller implements Caller {
     return lines[0].phone_number;
   }
 
-  async call(plan: CallPlan, business: Business, onLine: (line: Line) => void, job: Pick<Job, "line">): Promise<CallResult> {
+  async call(plan: CallPlan, business: Business, onLine: (line: Line) => void, job: Pick<Job, "line" | "callback">): Promise<CallResult> {
+    // A practice job has the made-up callback number and no line, and must never reach a real shop.
+    if (!job.line || job.callback === PRACTICE_CALLBACK) {
+      throw new Error("This job was planned for practice. Plan it again for real calls.");
+    }
+
     // The plan's id is the duplicate guard: repeating this request can never dial twice.
     const created = await this.request<{ call_id: string }>("/v1/calls", {
       phone_number: business.phone,
@@ -48,7 +54,7 @@ export class DigitsCaller implements Caller {
       max_ai_seconds: this.options.maxSeconds ?? 420,
       idempotency_key: `haggle-bells-${plan.id}`,
       // The gateway refuses before dialling if the line changed since the job was planned.
-      ...(job.line ? { expected_line: job.line } : {}),
+      expected_line: job.line,
     });
 
     let shown = 0;

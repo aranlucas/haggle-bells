@@ -170,12 +170,16 @@ test("the call agent gets one guarded request and its log becomes a result", asy
     },
   });
   const plan = planQuote(practiceJob, suds, "quote-suds");
-  const done = await caller.call(plan, suds, () => {}, { line: "+12065550100" });
+  // A practice job, with its made-up callback number, never gets as far as the call agent.
+  await assert.rejects(caller.call(plan, suds, () => {}, practiceJob), /planned for practice/);
+  await assert.rejects(caller.call(plan, suds, () => {}, { ...practiceJob, line: "+12065550199" }), /planned for practice/);
+  assert.equal(sent.length, 0);
+  const done = await caller.call(plan, suds, () => {}, { line: "+12065550199", callback: "+12065550199" });
   assert.equal(done.reached, true);
   assert.deepEqual(done.lines.map((line) => line.speaker), ["agent", "business"]);
   assert.deepEqual(sent[0]?.body, {
     phone_number: suds.phone, first_sentence: plan.opening, task: plan.task, max_ai_seconds: 420,
-    idempotency_key: "haggle-bells-quote-suds", expected_line: "+12065550100",
+    idempotency_key: "haggle-bells-quote-suds", expected_line: "+12065550199",
   });
   assert.equal(sent[0]?.auth, "Bearer t");
   assert.equal(sent.filter((request) => request.body).length, 1);

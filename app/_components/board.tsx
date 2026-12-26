@@ -84,7 +84,7 @@ export function Hero({ view }: { readonly view: View }) {
   return (
     <header>
       <h1>Haggle Bells</h1>
-      <p>{view.live ? view.title || "Tell me what you need priced." : `Practice mode: made-up answers, no real calls.${view.title ? ` ${view.title}.` : ""}`}</p>
+      <p>{view.live ? view.title || "Tell me what you need priced." : `Practice mode: made-up answers, no real calls. The callback number 206-555-0100 is made up too. Real calls give your own line.${view.title ? ` ${view.title}.` : ""}`}</p>
       {/* The drawing is built from our own shapes, and its two texts are escaped. */}
       <div id="sweater" dangerouslySetInnerHTML={{ __html: sweater(top?.total === undefined ? "$???" : dollars(top.total), note) }} />
     </header>

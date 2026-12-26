@@ -3,7 +3,7 @@ import path from "node:path";
 import { DigitsCaller } from "../../src/digits.ts";
 import { Haggle, type State } from "../../src/engine.ts";
 import { jobFrom, type HaggleInput } from "../../src/job.ts";
-import { PracticeCaller } from "../../src/practice.ts";
+import { PRACTICE_CALLBACK, PracticeCaller } from "../../src/practice.ts";
 import { PrivateFile, same, SignIn, type Grant } from "../../src/signin.ts";
 import type { Caller } from "../../src/types.ts";
 import { emptyView, viewOf, type View } from "../../src/view.ts";
@@ -200,7 +200,7 @@ export class Desk {
     const callback = process.env["HAGGLE_CALLBACK"];
 
     if (!this.phone) {
-      return { caller: caller ?? "Lucas Arango", callback: callback ?? "+12065550100" };
+      return { caller: caller ?? "Lucas Arango", callback: callback ?? PRACTICE_CALLBACK };
     }
 
     if (!caller) {

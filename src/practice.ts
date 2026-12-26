@@ -15,6 +15,9 @@ export const brakeExtras: NonNullable<Job["extras"]> = [
   { key: "warranty", label: "the warranty on parts and labor" },
 ];
 
+/** Stands in for the owner's own line. Real calls refuse it. */
+export const PRACTICE_CALLBACK = "+12065550100";
+
 /** Everything below is made up. Numbers use the 555-01xx range set aside for fiction. */
 export const practiceJob: Job = {
   id: "practice",
@@ -23,7 +26,7 @@ export const practiceJob: Job = {
   scope: brakeScope,
   extras: brakeExtras,
   caller: "Lucas Arango",
-  callback: "+12065550100",
+  callback: PRACTICE_CALLBACK,
   ceiling: 70_000,
 };
 
