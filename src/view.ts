@@ -9,6 +9,9 @@ export interface ViewQuote { businessId: string; name: string; total?: number; f
 /** Everything the screen shows, as plain data. The owner's price limit is deliberately not in it. */
 export interface View {
   title: string;
+  jobId?: string;
+  reviewing?: boolean;
+  boardError?: string;
   live: boolean;
   linked: boolean;
   /** The number shops are given to call the owner back. */
@@ -18,6 +21,7 @@ export interface View {
   plans: Pick<CallPlan, "id" | "businessId" | "kind" | "state" | "opening" | "task" | "brief" | "permissions" | "note" | "leverage">[];
   /** Failed calls the owner may try once more. */
   retry: string[];
+  queued?: string[];
   record?: { businessId: string; kind: CallPlan["kind"]; lines: Line[]; slips: Slip[] };
   quotes: ViewQuote[];
   choice?: string;
@@ -39,6 +43,9 @@ export function viewOf(haggle: Haggle, status: { live: boolean; linked: boolean 
 
   return {
     title: job.title,
+    jobId: job.id,
+    reviewing: haggle.reviewing,
+    queued: haggle.queued,
     ...status,
     callback: job.callback,
     names,

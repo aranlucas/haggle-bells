@@ -24,13 +24,17 @@ export function Live() {
   const [trouble, setTrouble] = useState("");
   const calling = useRef(false);
 
+  const version = useRef(0);
   const refresh = useCallback(async () => {
+    const request = ++version.current;
     try {
       const next = await ask<View>("");
-      calling.current = next.plans.some((plan) => plan.state === "calling");
+      if (request !== version.current) return;
+      calling.current = !!next.reviewing || next.plans.some((plan) => plan.state === "calling");
       setView((old) => (JSON.stringify(old) === JSON.stringify(next) ? old : next));
       setTrouble("");
     } catch (error) {
+      if (request !== version.current) return;
       setTrouble(error instanceof Error ? error.message : "Lost touch with Haggle Bells.");
     }
   }, []);
@@ -60,7 +64,9 @@ export function Live() {
       return;
     }
 
-    setView(await ask<View>(`/do/${action}`, data));
+    const next = await ask<View>(`/do/${action}`, data);
+    version.current++;
+    setView(next);
     void refresh();
   };
 

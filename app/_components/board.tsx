@@ -2,15 +2,16 @@
 
 import { useState, type ReactNode } from "react";
 import { sections, type CallFields } from "../../src/brief.ts";
+import type { Approval } from "../../src/engine.ts";
 import { dollars } from "../../src/money.ts";
 import type { View, ViewQuote } from "../../src/view.ts";
-import { Pinboard } from "./pinboard.tsx";
+import { Elf, Pinboard } from "./pinboard.tsx";
+import { CALLERS } from "../../src/posts.ts";
 import { sweater } from "./sweater.ts";
 
-export type Act = (
-  action: "approve" | "hangup" | "skip" | "retry" | "choose" | "signin",
-  data: CallFields & { id?: string; businessId?: string; opening?: string; task?: string },
-) => Promise<void>;
+export type Act = (...args: ["collect", Approval[]] | [
+  "post" | "sync" | "hangup" | "skip" | "retry" | "choose" | "signin", Record<string, string>
+ ] | ["approve", CallFields & { id: string; opening: string; task: string }]) => Promise<void>;
 
 function cheapest(view: View) {
   return view.quotes.filter((quote) => quote.usable).sort((a, b) => (a.total ?? 0) - (b.total ?? 0))[0];
@@ -53,31 +54,53 @@ const STATES = { waiting: "waits for your OK", calling: "on the phone", done: "a
 function Shops({ view, act }: { readonly view: View; readonly act: Act }) {
   const first = view.plans.filter((plan) => plan.kind === "quote" && !plan.id.endsWith("-again"));
 
-  if (!first.length || !first.some((plan) => plan.state === "waiting")) {
+  const waiting = first.filter(plan => plan.state === "waiting");
+  const calling = view.plans.find(plan => plan.state === "calling");
+  const calls = waiting.map(({ id, opening, task, brief, permissions, businessId }) => ({ id, opening, task, brief, permissions, phone: view.phones[businessId]?.phone ?? "" }));
+  if (!first.length) {
     return null;
   }
 
   return (
-    <section className="wide">
-      <h2>Shops to ask</h2>
+    <section className="wide workshop">
+      <h2>Elf call crew</h2>
+      <p>{view.quotes.filter(q => q.usable).length} complete quotes · {first.filter(p => p.state === "done" || p.state === "failed").length} of {first.filter(p => p.state !== "skipped").length} first calls finished</p>
       <ul className="shops">
-        {first.map((plan) => {
+        {first.map((plan, index) => {
           const shop = view.phones[plan.businessId];
-    const { id, opening, task, brief, permissions } = plan;
 
+          const elf = CALLERS[index] ?? "Elf";
+          const quote = view.quotes.find(q => q.businessId === plan.businessId);
           return (
             <li key={plan.id}>
+              <div className="crew"><Elf name={elf} />{elf}</div>
               <span>
                 <b>{view.names[plan.businessId]}</b>
                 {shop ? <> <span className="number">{tidy(shop.phone)}</span></> : null}
                 {shop?.source ? <small>Number from <Source shop={shop} /></small> : null}
               </span>
-              <em>{STATES[plan.state]}</em>
+              <em>{quote?.total !== undefined ? dollars(quote.total) + (quote.usable ? " all in" : " · check scope") :
+                view.queued?.includes(plan.id) ? "Queued" : plan.state === "done" ? "No quote" : STATES[plan.state]}</em>
               {plan.state === "waiting" ? <Do quiet run={() => act("skip", { id: plan.id })}>Drop</Do> : null}
             </li>
           );
         })}
       </ul>
+      {calling ? <div className="dispatch">
+        <b>On the line with {view.names[calling.businessId]} · {view.queued?.length ?? 0} queued</b>
+        <Do run={() => act("hangup", { id: calling.id })}>Hang up and stop</Do>
+      </div> : waiting.length > 1 && view.linked ? <>
+        <details>
+          <summary>Review all {waiting.length} call scripts</summary>
+          {waiting.map(p => <div key={p.id}><h3>{view.names[p.businessId]}</h3><pre>{[p.opening, ...sections(p), p.task].join("\n\n")}</pre></div>)}
+        </details>
+        <div className="dispatch">
+          <Do id="collect" run={() => act("collect", calls)}>
+            {view.live ? `Call all ${waiting.length} shops for quotes` : `Run ${waiting.length} practice calls`}
+          </Do>
+          <small>One at a time. No bookings. Callbacks need another OK.</small>
+        </div>
+      </> : null}
     </section>
   );
 }
@@ -89,8 +112,8 @@ export function Hero({ view }: { readonly view: View }) {
 
   return (
     <header>
-      <h1>Haggle Bells</h1>
-      <p>{view.live ? view.title || "Tell me what you need priced." : `Practice mode: made-up answers, no real calls.${view.title ? ` ${view.title}.` : ""}`}</p>
+      <div className="mast"><h1>Haggle Bells</h1>
+      <p>{view.live ? view.title || "You pick the job. The elves work the phones." : `Practice mode: made-up answers, no real calls.${view.title ? ` ${view.title}.` : ""}`}</p></div>
       {/* The drawing is built from our own shapes, and its two texts are escaped. */}
       <div id="sweater" dangerouslySetInnerHTML={{ __html: sweater(top?.total === undefined ? "$???" : dollars(top.total), note) }} />
     </header>
@@ -100,7 +123,7 @@ export function Hero({ view }: { readonly view: View }) {
 function Next({ view, act }: { readonly view: View; readonly act: Act }) {
   const calling = view.plans.find((plan) => plan.state === "calling");
   const plan = view.plans.find((candidate) => candidate.state === "waiting");
-  const troubled = view.plans.filter((candidate) => candidate.note).at(-1);
+  const troubled = view.plans.filter(candidate => candidate.note && !view.plans.some(p => p.id === candidate.id + "-again")).at(-1);
   const picked = view.quotes.find((quote) => quote.businessId === view.choice);
   const name = (id: string) => view.names[id] ?? "the shop";
   let title: string;
@@ -118,10 +141,13 @@ function Next({ view, act }: { readonly view: View; readonly act: Act }) {
     title = `Talking to ${name(calling.businessId)}`;
     body = (
       <>
-        <p>{view.live ? "Answer each request on your call agent's Calls page. Silence means no. It can’t book or pay." : "This call is pretend. The next one waits for your OK."}</p>
-        <Do id="hangup" key={calling.id} run={() => act("hangup", { id: calling.id })}>Hang up</Do>
+        <p>{view.live ? "Answer each request on your call agent's Calls page. Silence means no. It can’t book or pay." : "This practice call uses made-up answers."}</p>
+        <Do id="hangup" key={calling.id} run={() => act("hangup", { id: calling.id })}>Hang up and stop</Do>
       </>
     );
+  } else if (plan?.kind === "bargain" && view.reviewing) {
+    title = "Crew huddle";
+    body = <p>The elves are checking each other’s quotes and planning callbacks.</p>;
   } else if (plan) {
     const shop = view.phones[plan.businessId];
     const { id, opening, task, brief, permissions } = plan;
@@ -133,7 +159,7 @@ function Next({ view, act }: { readonly view: View; readonly act: Act }) {
             ? "It asks for the full price and what's included."
             : plan.leverage
               ? `It may use one real price: ${dollars(plan.leverage.cents)} from ${name(plan.leverage.fromBusinessId)}, without naming them.`
-              : "They're the cheapest so far, so it just asks nicely. It has no lower price to mention."}
+              : "The elf will ask about discounts without sharing a rival price."}
         </p>
         <p>
           <b className="number">{shop ? tidy(shop.phone) : null}</b>
@@ -224,23 +250,25 @@ function Quote({ quote, most, done, picked, live, act }: { readonly quote: ViewQ
 
 export function Board({ view, act }: { readonly view: View; readonly act: Act }) {
   const most = Math.max(1, ...view.quotes.map((quote) => Math.max(quote.first ?? 0, quote.total ?? 0)));
+  if (!view.plans.length && view.linked) return null;
   const done = !view.plans.some((plan) => plan.state === "waiting" || plan.state === "calling");
 
   return (
     <>
       <Shops view={view} act={act} />
-      <div className="side"><Next view={view} act={act} /></div>
-      <Call view={view} />
-      <Pinboard posts={view.posts ?? []} live={view.live} {...(view.boardUrl ? { boardUrl: view.boardUrl } : {})} />
-      <section className="wide">
+      {view.boardError ? <section className="wide"><p role="alert">{view.boardError}</p><Do run={() => act("sync", {})}>Retry sync</Do></section> : null}
+      {view.jobId ? <Pinboard key={view.jobId} posts={view.posts ?? []} live={view.live} boardUrl={view.boardUrl}
+        send={data => act("post", { ...data, jobId: view.jobId! })} /> : null}
+      <div className={view.record ? "side" : "wide"}><Next view={view} act={act} /></div>
+      {view.record ? <Call view={view} /> : null}
+      {view.quotes.length ? <section className="wide">
         <h2>Quotes so far</h2>
         <div id="quotes">
-          {view.quotes.length ? null : <p>Quotes appear after the first call.</p>}
           {view.quotes.map((quote) => (
             <Quote key={quote.businessId} quote={quote} most={most} done={done} picked={view.choice === quote.businessId} live={view.live} act={act} />
           ))}
         </div>
-      </section>
+      </section> : null}
     </>
   );
 }

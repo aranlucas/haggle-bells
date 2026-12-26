@@ -8,6 +8,7 @@ import { desk, DeskError, KNOCK_HEADER, OWNER_COOKIE, type Desk } from "../lib/d
 
 const HEADERS = { "Cache-Control": "no-store" };
 const approval = callFields.extend({ id: z.string(), opening: z.string(), task: z.string() });
+const round = z.array(approval.extend({ phone: z.string() })).min(1).max(5);
 const planId = z.object({ id: z.string() });
 const pick = z.object({ businessId: z.string() });
 
@@ -35,7 +36,41 @@ async function answer(run: () => Promise<Response>): Promise<Response> {
   }
 }
 
+async function start(at: Desk, body: unknown, batch: boolean) {
+  if (at.signIn && !(await at.signIn.linked())) {
+    throw new DeskError("Sign in to your call agent first.");
+  }
+
+  // The checks run before the first pause, so a refusal gets back and the call then runs on.
+  let refused: unknown;
+  const haggle = at.active();
+  const seen = batch ? round.parse(body) : approval.parse(body);
+  const pending = Array.isArray(seen) ? haggle.collect(seen) : haggle.approve(seen.id, seen);
+  const call = pending.catch((error: unknown) => {
+    refused = error;
+  });
+  await Promise.race([call, new Promise((resolve) => setImmediate(resolve))]);
+
+  if (refused) {
+    throw refused;
+  }
+
+  return at.view();
+}
+
 const ACTIONS: Record<string, (at: Desk, body: unknown) => Promise<unknown>> = {
+  post: async (at, body) => {
+    const note = z.object({
+      jobId: z.string(), id: z.uuid(), text: z.string().trim().min(1).max(1000),
+      replyTo: z.string().optional(), strategy: z.enum(["note", "private", "match"]).default("note"),
+    }).strict().parse(body);
+    await at.callboard.post(at.active(), note);
+    return at.view();
+  },
+  sync: async (at) => {
+    at.callboard.update(at.active(), true);
+    return at.view();
+  },
   signin: async (at) => {
     if (!at.signIn) {
       throw new DeskError("Practice calls need no sign-in.");
@@ -43,26 +78,9 @@ const ACTIONS: Record<string, (at: Desk, body: unknown) => Promise<unknown>> = {
 
     return { url: await at.signIn.start() };
   },
-  approve: async (at, body) => {
-    const { id, ...seen } = approval.parse(body);
+  approve: (at, body) => start(at, body, false),
+  collect: (at, body) => start(at, body, true),
 
-    if (at.signIn && !(await at.signIn.linked())) {
-      throw new DeskError("Sign in to your call agent first.");
-    }
-
-    // The checks run before the first pause, so a refusal gets back and the call then runs on.
-    let refused: unknown;
-    const call = at.active().approve(id, seen).catch((error: unknown) => {
-      refused = error;
-    });
-    await Promise.race([call, new Promise((resolve) => setImmediate(resolve))]);
-
-    if (refused) {
-      throw refused;
-    }
-
-    return at.view();
-  },
   hangup: async (at, body) => (at.active().hangUp(planId.parse(body).id), at.view()),
   skip: async (at, body) => (at.active().skip(planId.parse(body).id), at.view()),
   retry: async (at, body) => (at.active().retry(planId.parse(body).id), at.view()),

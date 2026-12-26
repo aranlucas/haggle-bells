@@ -18,7 +18,8 @@ export function Chat({ onChange }: { readonly onChange: () => void }) {
 
   return (
     <section className="wide">
-      <h2>Tell Haggle Bells</h2>
+      <h2>{agent.messages.length ? "Workshop radio" : "What should the elves price?"}</h2>
+      {!agent.messages.length && <p>Tell us the job and city. We’ll find local shops, show you who we’ll call, then ask for prices including fees and tax.</p>}
       <ol className="talk" id="chat" aria-live="polite">
         {agent.messages.map((message) => (
           <li key={message.id} className={message.role === "user" ? undefined : "ours"}>
@@ -45,8 +46,8 @@ export function Chat({ onChange }: { readonly onChange: () => void }) {
         }}
       >
         <label htmlFor="say" className="hidden">Message</label>
-        <input id="say" value={text} onChange={(event) => setText(event.target.value)} placeholder="What do you need priced? I'll find the shops." autoComplete="off" />
-        <button type="submit" disabled={busy}>{busy ? "Thinking" : "Send"}</button>
+        <input id="say" value={text} onChange={(event) => setText(event.target.value)} placeholder="Rear pads and rotors for a 2020 Forester in Seattle" autoComplete="off" />
+        <button type="submit" disabled={busy}>{busy ? "Working…" : agent.messages.length ? "Send" : "Find shops"}</button>
       </form>
     </section>
   );

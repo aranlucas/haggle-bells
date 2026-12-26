@@ -72,6 +72,7 @@ export interface CallPlan extends CallFields {
   mayMention: Cents[];
   state: "waiting" | "calling" | "done" | "skipped" | "failed";
   note?: string;
+  failure?: "no_answer" | "no_price" | "stopped" | "error";
 }
 
 export interface CallResult {

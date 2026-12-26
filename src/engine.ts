@@ -16,8 +16,11 @@ export interface State {
   choice?: string;
 }
 
+export type Approval = CallFields & Pick<CallPlan, "id" | "opening" | "task"> & { phone: string };
+
 export class NotAllowed extends Error {}
 
+const NO_PRICE = "No firm total from the shop. Try again when a person can quote the work.";
 const HUNG_UP = "You hung up this call, so nothing said on it counts.";
 
 /**
@@ -27,6 +30,37 @@ const HUNG_UP = "You hung up this call, so nothing said on it counts.";
 export class Haggle {
   readonly state: State;
   private readonly caller: Caller;
+  reviewing = false;
+  // In the agent, only peer reports read through Board can support a callback.
+  // The standalone practice page has no backend.
+  private shared: Map<string, string> | undefined;
+
+  beginReview(): void {
+    this.reviewing = true;
+    this.shared = new Map();
+  }
+
+  finishReview(decisions: Map<string, string> | undefined): void {
+    this.shared = decisions;
+    this.reviewing = false;
+    this.refreshCallbacks();
+  }
+
+  private refreshCallbacks(): void {
+    const quotes = this.current();
+    this.state.plans.forEach((plan, index) => {
+      if (plan.kind !== "bargain" || plan.state !== "waiting") return;
+      const quote = quotes.find(q => q.businessId === plan.businessId);
+      if (quote) {
+        const peers = quotes.filter(q => !this.shared || this.shared.get(plan.businessId) === q.businessId);
+        const next = planBargain(this.state.job, this.business(plan.businessId), quote, peers, plan.id, this.now());
+        if (plan.task !== next.task || plan.opening !== next.opening || plan.leverage?.fromBusinessId !== next.leverage?.fromBusinessId) {
+          this.state.plans[index] = next;
+        }
+      }
+    });
+  }
+
   private readonly now: () => Date;
   private readonly changed: (state: State) => void;
   /** The call on the phone now, so the owner can hang it up. */
@@ -49,12 +83,78 @@ export class Haggle {
     };
   }
 
+  static resume(saved: State): void {
+    // A restart cannot tell how a running call ended, so it is never quietly dialled again.
+    for (const plan of saved.plans.filter((candidate) => candidate.state === "calling")) {
+      plan.state = "failed";
+      plan.failure = "error";
+      plan.note = "Haggle Bells restarted during this call. Check your call history.";
+    }
+
+    // Refresh unapproved scripts only. Older boards may contain an unanswered
+    // transfer saved as a quote with no price.
+    for (const plan of saved.plans.filter(p => p.kind === "quote")) {
+      const empty = saved.quotes.find(q => q.businessId === plan.businessId && q.total === undefined);
+      if (plan.state === "done" && empty && !saved.plans.some(p => p.businessId === plan.businessId && p.kind === "bargain")) {
+        plan.state = "failed";
+        plan.failure = "no_price";
+        plan.note = NO_PRICE;
+        saved.quotes = saved.quotes.filter(q => q !== empty);
+      }
+    }
+  }
+
+  // Only the owner's reviewed first round is queued. A restart discards all pending approvals.
+  private queue: Approval[] = [];
+
+  get queued(): string[] {
+    return this.queue.map(call => call.id);
+  }
+
+  async collect(calls: Approval[]): Promise<void> {
+    const waiting = this.state.plans.filter(p => p.kind === "quote" && p.state === "waiting" && !p.id.endsWith("-again"));
+    if (!waiting.length || waiting.length !== calls.length || this.state.plans.some(p => p.state === "calling")) {
+      throw new NotAllowed("The call list changed. Review it again.");
+    }
+    const numbers = new Set<string>();
+    for (const [index, plan] of waiting.entries()) {
+      const seen = calls[index];
+      const phone = this.business(plan.businessId).phone;
+      if (!seen || seen.id !== plan.id || seen.phone !== phone || seen.opening !== plan.opening ||
+          seen.task !== plan.task || JSON.stringify(callFields.parse(seen)) !== JSON.stringify(callFields.parse(plan)) || numbers.has(phone)) {
+        throw new NotAllowed("Check the shop numbers and call instructions again.");
+      }
+      numbers.add(phone);
+    }
+
+    this.queue = calls.slice();
+    try {
+      while (this.queue.length) {
+        const seen = this.queue.shift()!;
+        const plan = this.plan(seen.id);
+        if (plan.state === "skipped") continue;
+        await this.approve(plan.id, seen);
+        // Do not start another call if we lost contact with the gateway or the owner stopped us.
+        if (plan.state === "failed" && plan.failure !== "no_answer" && plan.failure !== "no_price") break;
+      }
+    } finally {
+      this.queue = [];
+      this.changed(this.state);
+    }
+  }
+
   /** What the owner saw on screen comes back with the approval, so a changed plan is never dialled. */
   async approve(planId: string, seen: CallFields & { opening: string; task: string }): Promise<void> {
     const plan = this.plan(planId);
 
     if (plan.state !== "waiting") {
       throw new NotAllowed("That call is not waiting for approval.");
+    }
+
+    if (plan.kind === "bargain") {
+      if (this.reviewing) throw new NotAllowed("The elves are checking the board. Review the callback in a moment.");
+      this.refreshCallbacks();
+      if (this.plan(planId) !== plan) throw new NotAllowed("The offer changed. Review the callback again.");
     }
 
     const sameFields = JSON.stringify(callFields.parse(seen)) === JSON.stringify(callFields.parse(plan));
@@ -87,17 +187,27 @@ export class Haggle {
 
       if (hangUp.signal.aborted) {
         // Half a call is not a quote, so nothing said on it counts.
+        plan.failure = "stopped";
         plan.note = HUNG_UP;
       } else if (!result.reached) {
+        plan.failure = "no_answer";
         plan.note = "Nobody picked up.";
       } else if (record.slips.length) {
         // A price won with a slip was not won honestly, so it does not count.
         plan.note = "The assistant broke a rule on this call, so its result is set aside.";
       } else {
-        this.keep(plan, readQuote(this.state.job, business, result, this.now()));
+        const quote = readQuote(this.state.job, business, result, this.now());
+        if (plan.kind === "quote" && quote.total === undefined) {
+          plan.state = "failed";
+          plan.failure = "no_price";
+          plan.note = NO_PRICE;
+        } else {
+          this.keep(plan, quote);
+        }
       }
     } catch (error) {
       plan.state = "failed";
+      plan.failure = hangUp.signal.aborted ? "stopped" : "error";
       plan.note = hangUp.signal.aborted ? HUNG_UP : error instanceof Error ? error.message : "The call failed.";
     } finally {
       this.hangUps.delete(planId);
@@ -139,6 +249,7 @@ export class Haggle {
       throw new NotAllowed("That call is not on the phone.");
     }
 
+    this.queue = [];
     hangUp.abort();
   }
 
@@ -149,6 +260,7 @@ export class Haggle {
       throw new NotAllowed("That call is not waiting.");
     }
 
+    this.queue = this.queue.filter(call => call.id !== planId);
     plan.state = "skipped";
     this.next();
     this.changed(this.state);
@@ -162,14 +274,16 @@ export class Haggle {
       throw new NotAllowed("That call cannot be tried again.");
     }
 
-    const { note: _, ...rest } = plan;
+    const { note: _, failure: _failure, ...rest } = plan;
     const id = `${plan.id}-again`;
 
     if (this.state.plans.some((other) => other.id === id)) {
       throw new NotAllowed("That call was already tried again.");
     }
 
-    this.state.plans.push({ ...rest, id, state: "waiting" });
+    this.state.plans.push(plan.kind === "quote"
+      ? planQuote(this.state.job, this.business(plan.businessId), id)
+      : { ...rest, id, state: "waiting" });
     this.changed(this.state);
   }
 
@@ -225,15 +339,7 @@ export class Haggle {
     const quotes = this.current();
 
     if (plans.some((plan) => plan.kind === "bargain")) {
-      // A price won on the last callback is real leverage for the next one.
-      plans.forEach((plan, index) => {
-        const quote = quotes.find((candidate) => candidate.businessId === plan.businessId);
-
-        if (plan.kind === "bargain" && plan.state === "waiting" && quote) {
-          plans[index] = planBargain(job, this.business(plan.businessId), quote, quotes, plan.id, this.now());
-        }
-      });
-
+      this.refreshCallbacks();
       return;
     }
 
@@ -242,8 +348,9 @@ export class Haggle {
     }
 
     for (const quote of quotes) {
+      if (quote.total === undefined) continue;
       const business = this.business(quote.businessId);
-      plans.push(planBargain(job, business, quote, quotes, `${job.id}-bargain-${business.id}`, this.now()));
+      plans.push(planBargain(job, business, quote, this.shared ? [] : quotes, `${job.id}-bargain-${business.id}`, this.now()));
     }
   }
 

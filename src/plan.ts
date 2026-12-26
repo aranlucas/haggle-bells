@@ -117,6 +117,8 @@ export function planQuote(job: Job, business: Business, id: string): CallPlan {
     opening: `Could I get a price for ${job.request}?`,
     task: [
       `Get a price from ${business.name} for ${job.request}.`,
+      "If a receptionist or automated menu answers, ask for a live person who can quote this work. If offered voicemail, ask once for another available estimator or the front desk. Wait through transfers and repeat the question to the person who answers. If nobody is available, record the best time to call back and end. Never treat a transfer or voicemail as a quote.",
+      "Ask one short question at a time. Get the all-in price first. If they give a range, ask whether they can give a firm total for the specified work. Never guess a missing price.",
       ...(job.extras?.length
         ? [`Record these separate prices in their words:\n${list(job.extras.map((extra) => `${extra.label} (record as price_${extra.key})`))}`]
         : []),

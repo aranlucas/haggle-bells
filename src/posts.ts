@@ -17,13 +17,13 @@ export interface Post {
 }
 
 /** A post as the page shows it: plain words, its first line the headline. */
-export interface ViewPost { id: string; by: string; about: string; stamp?: Stamp; text: string }
+export interface ViewPost { id: string; by: string; about: string; stamp?: Stamp; text: string; replyTo?: string; readers?: string[] }
 
 /** Every shop gets its own caller, and the callers sign their posts. */
-const CALLERS = ["Tinsel", "Nutmeg", "Figgy", "Jingle", "Pudding"];
+export const CALLERS = ["Tinsel", "Nutmeg", "Figgy", "Jingle", "Pudding"];
 export const HOST = "Haggle Bells";
 
-const callerFor = (state: State, businessId: string) =>
+export const callerFor = (state: State, businessId: string) =>
   CALLERS[state.businesses.findIndex((business) => business.id === businessId) % CALLERS.length] ?? HOST;
 
 export function textOf(post: Post, words?: string): string {
@@ -51,7 +51,7 @@ function postFor(state: State, plan: CallPlan, record: CallRecord): Post {
   };
 
   if (plan.state === "failed" || !record.reached) {
-    return { ...post, stamp: "none", headline: "No luck this time", points: plan.note ? [plan.note] : [] };
+    return { ...post, stamp: "none", headline: plan.failure === "no_price" ? "No firm price yet" : "No luck this time", points: plan.note ? [plan.note] : [] };
   }
 
   if (record.slips.length) {

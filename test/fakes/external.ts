@@ -37,3 +37,7 @@ export async function searchWeb(query: string): Promise<Hit[]> {
 export async function readPage(url: string): Promise<string | undefined> {
   return ((await (await fetch(`${process.env["FAKE_WORLD"]}/page`, { method: "POST", body: url })).json()) as { html?: string }).html;
 }
+
+export async function answerNote(context: string): Promise<string> {
+  return JSON.parse(context).note.includes("warranty") ? "I don’t have warranty details yet." : "I see your note.";
+}
