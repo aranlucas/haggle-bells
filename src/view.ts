@@ -11,12 +11,18 @@ export interface View {
   live: boolean;
   linked: boolean;
   names: Record<string, string>;
+  phones: Record<string, { phone: string; source?: string }>;
   plans: Pick<CallPlan, "id" | "businessId" | "kind" | "state" | "opening" | "task" | "note" | "leverage">[];
   /** Failed calls the owner may try once more. */
   retry: string[];
   record?: { businessId: string; kind: CallPlan["kind"]; lines: Line[]; slips: Slip[] };
   quotes: ViewQuote[];
   choice?: string;
+}
+
+/** The screen before there is a job. */
+export function emptyView(status: { live: boolean; linked: boolean }): View {
+  return { title: "", ...status, names: {}, phones: {}, plans: [], retry: [], quotes: [] };
 }
 
 export function viewOf(haggle: Haggle, status: { live: boolean; linked: boolean }): View {
@@ -28,6 +34,7 @@ export function viewOf(haggle: Haggle, status: { live: boolean; linked: boolean 
     title: job.title,
     ...status,
     names,
+    phones: Object.fromEntries(businesses.map(({ id, phone, source }) => [id, { phone, ...(source ? { source } : {}) }])),
     plans: plans.map(({ id, businessId, kind, state, opening, task, note, leverage }) => ({
       id, businessId, kind, state, opening, task, ...(note ? { note } : {}), ...(leverage ? { leverage } : {}),
     })),

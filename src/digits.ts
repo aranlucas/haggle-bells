@@ -30,7 +30,7 @@ export class DigitsCaller implements Caller {
     this.options = options;
   }
 
-  async call(plan: CallPlan, business: Business, onLine?: (line: Line) => void): Promise<CallResult> {
+  async call(plan: CallPlan, business: Business, onLine: (line: Line) => void): Promise<CallResult> {
     // The plan's id is the duplicate guard: repeating this request can never dial twice.
     const created = await this.request<{ call_id: string }>("/v1/calls", {
       phone_number: business.phone,
@@ -63,7 +63,7 @@ export class DigitsCaller implements Caller {
       const lines = log.transcripts.map(toLine);
 
       for (const line of lines.slice(shown)) {
-        onLine?.(line);
+        onLine(line);
       }
 
       shown = Math.max(shown, lines.length);

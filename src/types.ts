@@ -26,6 +26,8 @@ export interface Business {
   phone: string;
   /** An AI voice may only call the main line a business publishes, never a mobile or a number of unknown origin. */
   line: "business_main" | "mobile" | "unknown";
+  /** Where the number came from, shown to the owner before they approve a call. */
+  source?: string;
 }
 
 export interface Line { speaker: "agent" | "business"; text: string }
@@ -75,5 +77,5 @@ export interface CallResult {
 }
 
 export interface Caller {
-  call(plan: CallPlan, business: Business, onLine?: (line: Line) => void): Promise<CallResult>;
+  call(plan: CallPlan, business: Business, onLine: (line: Line) => void, job: Job): Promise<CallResult>;
 }

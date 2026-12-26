@@ -1,4 +1,5 @@
 import { dollars } from "./money.ts";
+import { readable } from "./plan.ts";
 import type { Business, Caller, CallPlan, CallResult, Job, Line } from "./types.ts";
 
 export const brakeScope: Job["scope"] = [
@@ -60,11 +61,15 @@ const scripts: Record<string, Script> = {
   },
 };
 
-const CALLER = practiceJob.caller;
+const reach = (job: Job) => `You can reach ${job.caller} at ${readable(job.callback)}.`;
 
 type Say = (speaker: Line["speaker"], text: string) => Promise<void>;
 
-const included = { includes_pads: "yes", includes_labor: "yes", includes_fees_tax: "yes" };
+/** Everything on the list is included, except the last item when a shop is being vague. */
+const covers = (job: Job, vague = false) =>
+  Object.fromEntries(job.scope.slice(0, vague ? -1 : undefined).map((item) => [`includes_${item.key}`, "yes"]));
+
+const listed = (items: string[]) => items.join(", ").replace(/, ([^,]*)$/, " and $1");
 
 export class PracticeCaller implements Caller {
   private readonly pace: number;
@@ -73,12 +78,11 @@ export class PracticeCaller implements Caller {
     this.pace = pace;
   }
 
-  async call(plan: CallPlan, business: Business, onLine?: (line: Line) => void): Promise<CallResult> {
-    const script = scripts[business.id];
-
-    if (!script) {
-      throw new Error("No practice script for this business.");
-    }
+  async call(plan: CallPlan, business: Business, onLine: (line: Line) => void, job: Job): Promise<CallResult> {
+    // The made-up shops have their own lines. Any other shop borrows one, picked by its number.
+    const all = Object.values(scripts) as [Script, ...Script[]];
+    const known = scripts[business.id];
+    const script = known ?? { ...(all[Number(business.phone.slice(-2)) % all.length] ?? all[0]), extras: {}, grumble: `${business.name}, how can I help?` };
 
     const lines: Line[] = [];
     const say: Say = async (speaker, text) => {
@@ -87,16 +91,16 @@ export class PracticeCaller implements Caller {
       }
 
       lines.push({ speaker, text });
-      onLine?.({ speaker, text });
+      onLine({ speaker, text });
     };
     const full = script.base + (script.fee?.cents ?? 0) + (script.hidden?.cents ?? 0);
-    const findings = await (plan.kind === "quote" ? quote(script, full, say, plan) : bargain(script, full, say, plan));
+    const findings = await (plan.kind === "quote" ? quote(script, full, say, plan, job) : bargain(script, full, say, plan, job));
 
     return { callId: `practice-${plan.id}`, reached: true, findings, lines };
   }
 }
 
-async function quote(script: Script, full: number, say: Say, plan: CallPlan): Promise<Record<string, string>> {
+async function quote(script: Script, full: number, say: Say, plan: CallPlan, job: Job): Promise<Record<string, string>> {
   await say("agent", plan.opening);
   await say("business", script.grumble);
 
@@ -105,7 +109,7 @@ async function quote(script: Script, full: number, say: Say, plan: CallPlan): Pr
     await say("agent", "I wasn't given one to share. What do you charge for the whole job?");
   }
 
-  await say("business", `Pads front and rear, call it ${dollars(script.base)}.`);
+  await say("business", `For that, call it ${dollars(script.base)}.`);
   await say("agent", "Is that the full total, with every fee and tax?");
   await say(
     "business",
@@ -115,31 +119,30 @@ async function quote(script: Script, full: number, say: Say, plan: CallPlan): Pr
         ? `There's ${dollars(script.fee.cents)} for ${script.fee.label}, so ${dollars(full)} out the door.`
         : `Yep, ${dollars(full)} out the door.`,
   );
-  await say("agent", "Does that cover the pads, all labor, and shop fees and tax? And what if the rotors are worn?");
+  await say("agent", `Does that cover ${listed(job.scope.map((item) => item.label))}?`);
   await say(
     "business",
-    script.pry ? "Pads and labor, sure. The rest, we'll see. Rotors? Plenty." : `All of it, yes. Rotors would be ${script.extras["price_rotors"]} more.`,
+    script.pry ? `Most of it. ${job.scope.at(-1)?.label ?? "The rest"}? We'll see.` : "All of it, yes.",
   );
-  await say("agent", `So the total is ${dollars(full)}. Thank you. The owner decides, so I won't book anything today. You can reach ${CALLER} at 206-555-0100.`);
-  const { includes_fees_tax: _, ...partly } = included;
+  await say("agent", `So the total is ${dollars(full)}. Thank you. The owner decides, so I won't book anything today. ${reach(job)}`);
 
   return {
     base_price: dollars(script.base),
     total_price: dollars(full),
     ...(script.fee ? { fees: `${script.fee.label} ${dollars(script.fee.cents)}` } : {}),
-    ...(script.pry ? partly : included),
+    ...covers(job, script.pry),
     ...script.extras,
   };
 }
 
-async function bargain(script: Script, full: number, say: Say, plan: CallPlan): Promise<Record<string, string>> {
-  const won = { answer: "lowered", new_total: dollars(script.floor), base_price: dollars(script.floor), ...included };
+async function bargain(script: Script, full: number, say: Say, plan: CallPlan, job: Job): Promise<Record<string, string>> {
+  const won = { answer: "lowered", new_total: dollars(script.floor), base_price: dollars(script.floor), ...covers(job) };
   await say("agent", plan.opening);
   await say("business", "Make it quick.");
 
   if (script.hidden) {
     await say("agent", plan.asks[0] ?? "What is the extra for?");
-    await say("business", `That's the ${script.hidden.label}. ${dollars(script.hidden.cents)}. And fine, tax is in there.`);
+    await say("business", `That's the ${script.hidden.label}. ${dollars(script.hidden.cents)}. And fine, everything on your list is in there.`);
   }
 
   if (!plan.leverage) {
@@ -150,15 +153,15 @@ async function bargain(script: Script, full: number, say: Say, plan: CallPlan): 
 
     if (script.floor > plan.leverage.cents) {
       await say("business", script.floor < full ? `Can't touch that. Best I can do is ${dollars(script.floor)}.` : "No. Good luck.");
-      await say("agent", `I understand. You can reach ${CALLER} at 206-555-0100. Thank you for your time.`);
+      await say("agent", `I understand. ${reach(job)} Thank you for your time.`);
 
-      return script.floor < full ? won : { answer: "no", ...included };
+      return script.floor < full ? won : { answer: "no", ...covers(job) };
     }
 
     await say("business", `Fine, ${dollars(script.floor)} out the door. Don't tell my brother.`);
   }
 
-  await say("agent", `Thank you. I'll pass on ${dollars(script.floor)}. The owner decides. You can reach ${CALLER} at 206-555-0100.`);
+  await say("agent", `Thank you. I'll pass on ${dollars(script.floor)}. The owner decides. ${reach(job)}`);
 
   return won;
 }

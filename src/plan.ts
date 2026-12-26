@@ -49,7 +49,7 @@ export function findLeverage(target: Quote, quotes: Quote[], now = new Date()): 
 const US_NUMBER = /^\+1[2-9]\d{2}[2-9]\d{6}$/;
 
 /** A number the way a person would read it out: 206-555-0100. */
-const readable = (number: string) => `${number.slice(2, 5)}-${number.slice(5, 8)}-${number.slice(8)}`;
+export const readable = (number: string) => `${number.slice(2, 5)}-${number.slice(5, 8)}-${number.slice(8)}`;
 
 /** US rules for artificial voices: say who is calling at the start, and give a number to reach them. */
 function callbackRule(job: Job): string {

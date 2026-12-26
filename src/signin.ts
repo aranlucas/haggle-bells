@@ -54,10 +54,10 @@ export class SignIn {
   private pending: { state: string; verifier: string; clientId: string; metadata: Metadata; expires: number } | undefined;
   private refreshing: Promise<Grant> | undefined;
 
-  constructor(options: { gateway: string; self: string; store: PrivateFile<Grant>; fetch?: typeof fetch }) {
+  constructor(options: { gateway: string; self: string; done: string; store: PrivateFile<Grant>; fetch?: typeof fetch }) {
     this.origin = options.gateway;
     this.resource = `${options.gateway}/mcp`;
-    this.redirect = `${options.self}/signin/done`;
+    this.redirect = `${options.self}${options.done}`;
     this.store = options.store;
     this.http = options.fetch ?? fetch;
   }
