@@ -275,7 +275,7 @@ test("chat fills the board but has no way to place a call", async () => {
   assert.deepEqual(board.phones["shop1"], { phone: "+12065550111", source: "their own page, shop1.example", url: "https://shop1.example/brakes" });
   assert.equal(board.phones["shop2"]?.source, "a search result for shop2.example");
   assert.deepEqual(board.plans.map((plan) => plan.state), ["waiting", "waiting"]);
-  assert.match(board.plans[0]?.opening ?? "", /AI assistant calling for Lucas, /);
+  assert.match(board.plans[0]?.opening ?? "", /^Could I get a price for [^?]+\?$/);
   assert.match(board.plans[0]?.task ?? "", /You can reach Lucas at .*0199/);
   assert.deepEqual([...new Set(world.seen.flatMap((call) => call.tools))].sort(), ["eve__search", "eve__tool", "find_shops", "plan_haggle", "read_board"]);
   await say([{ name: "approve", input: { id: board.plans[0]?.id } }]).catch(() => undefined);

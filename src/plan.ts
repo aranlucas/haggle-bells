@@ -4,9 +4,9 @@ import type { Business, CallPlan, Job, Leverage, Quote } from "./types.ts";
 
 export class PlanError extends Error {}
 
-const RULES = [
-  "You are an AI assistant. Say so at the start, and again whenever anyone asks. Never claim to be a person.",
-  "Say that you are taking notes. If they object to that or to talking with an AI, thank them and end the call.",
+const rules = (name: string) => [
+  `Go straight to the question. If anyone asks who you are, or whether you are a person, a bot or an AI, say plainly: "I'm an AI assistant calling for ${name}." Never claim or hint that you are a person, or that you are ${name}.`,
+  "If they ask whether the call is recorded or noted, say that a written record of it is kept. If they object to that or to talking with an AI, thank them and end the call.",
   "Tell the truth. Mention another price only in the exact words given below, and if none are given say you have no other price to share. Never invent a quote, a deadline, a rival or a reason.",
   "Never agree to a price, a booking, a deposit or terms. If they offer to book, say the owner decides and will call back.",
   "Never share a budget, an address, a card or anything not written here. If asked for a budget, say you were not given one to share.",
@@ -54,7 +54,7 @@ export const firstName = (job: Pick<Job, "caller">) => job.caller.trim().split(/
 /** A number the way a person would read it out: 206-555-0100. */
 export const readable = (number: string) => `${number.slice(2, 5)}-${number.slice(5, 8)}-${number.slice(8)}`;
 
-/** US rules for artificial voices: say who is calling at the start, and give a number to reach them. */
+/** Every call says who it was for and gives a number to reach them. */
 function callbackRule(job: Job): string {
   if (!US_NUMBER.test(job.callback)) {
     throw new PlanError("Every call has to give a callback number. Add one, like +12065550123.");
@@ -86,7 +86,7 @@ export function planQuote(job: Job, business: Business, id: string): CallPlan {
     id,
     businessId: business.id,
     kind: "quote",
-    opening: `Hi, I'm an AI assistant calling for ${firstName(job)}, and I'm taking notes. Could I get a price for ${job.request}?`,
+    opening: `Could I get a price for ${job.request}?`,
     task: [
       `Get a price from ${business.name} for ${job.request}.`,
       `Ask for the full total with every fee and tax, what the base price is, and what each fee is. Then ask whether the total includes each of these:\n${list(job.scope.map((s) => s.label))}`,
@@ -95,7 +95,7 @@ export function planQuote(job: Job, business: Business, id: string): CallPlan {
         : []),
       `Record total_price, base_price, fees and earliest_time only as they say them. Record ${job.scope.map((s) => `includes_${s.key}`).join(", ")} as "yes" or "no".`,
       "Read the total back once and wait for them to confirm it.",
-      `Rules:\n${list([...RULES, callbackRule(job)])}`,
+      `Rules:\n${list([...rules(firstName(job)), callbackRule(job)])}`,
     ].join("\n\n"),
     asks: [],
     mayMention: [],
@@ -118,7 +118,7 @@ export function planBargain(job: Job, business: Business, quote: Quote, quotes: 
     id,
     businessId: business.id,
     kind: "bargain",
-    opening: `Hi, I'm an AI assistant calling back for ${firstName(job)} about ${job.request}, and I'm taking notes.${theirs} Do you have a minute?`,
+    opening: `I'm calling back about ${job.request}.${theirs} Do you have a minute?`,
     task: [
       `Call ${business.name} back about their quote for ${job.request}.`,
       ...(asks.length ? [`First clear these up:\n${list(asks)}`] : []),
@@ -126,7 +126,7 @@ export function planBargain(job: Job, business: Business, quote: Quote, quotes: 
         ? `Then say exactly this: "${leverage.claim}" Ask if they can match or beat it. Do not name the other company.`
         : "Then ask once, politely, whether there is any discount or fee they could take off. You have no other price to mention, so do not hint at one.",
       `Record new_total only if they say a full total, with fees, base_price and ${job.scope.map((s) => `includes_${s.key}`).join(", ")} for that price. Record answer as "matched", "lowered" or "no".`,
-      `Rules:\n${list([...RULES, callbackRule(job)])}`,
+      `Rules:\n${list([...rules(firstName(job)), callbackRule(job)])}`,
     ].join("\n\n"),
     asks,
     ...(leverage ? { leverage } : {}),

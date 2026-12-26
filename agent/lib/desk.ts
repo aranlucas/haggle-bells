@@ -88,6 +88,14 @@ export class Desk {
       }
 
       desk.haggle = desk.run(saved);
+
+      try {
+        desk.haggle.reword();
+      } catch (error) {
+        // The old wording still works, and the owner still has to approve it.
+        console.error("Could not update the waiting calls:", error);
+      }
+
       desk.callboard.update(saved);
     }
 

@@ -8,11 +8,11 @@ A tacky personal agent that phones businesses for quotes, checks the fine print 
 2. Nothing is dialled until you press the button on that exact call. The model has no tool that can place, approve or change a call.
 3. Code reads each quote: a total counts only if someone at the business said it out loud, unexplained fees are flagged, and quotes that skip part of the work are not comparable.
 4. It proposes one callback each. The only outside price it may mention is a real, comparable, recent quote.
-5. After each call, code listens back to the assistant's side. A made-up price, a promise or posing as a person sets that result aside.
+5. After each call, code listens back to the assistant's side. A made-up price, a promise, posing as a person or dodging the question of whether it is an AI sets that result aside.
 6. Each shop has its own caller, who posts what happened on the break room board: the price as code read it, the shop's own words, and a short note. A note with a price nobody said, a link or a claim about a rival offer is thrown away.
 7. You pick. It never books, pays or says yes.
 
-It says it is an AI and is taking notes, calls only the main line a business publishes, and never puts your price limit into a call.
+It goes straight to the question. If anyone asks, it says it is an AI assistant calling for you, and it never claims to be a person or to be you: a call where it dodges that question is set aside. Before it hangs up it says who the call was for and gives your number. It calls only the main line a business publishes, and never puts your price limit into a call.
 
 ## Run
 
