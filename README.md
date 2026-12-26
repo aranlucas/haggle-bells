@@ -21,8 +21,8 @@ Built with [eve](https://eve.dev) for the agent and Next.js for the screen. Node
 | --- | --- |
 | `HAGGLE_URL` | This agent's own public address. Needed for sign-in and for button presses. |
 | `HAGGLE_GATEWAY` | The call agent's address. Without it, the shops' answers are made up and nothing is dialled. |
-| `HAGGLE_CALLER`, `HAGGLE_CALLBACK` | Your full name and the number shops can reach you at, both said on every call. Needed for real calls. |
-| `HAGGLE_LINE` | Optional: refuse to call if the outgoing line has changed. |
+| `HAGGLE_CALLER` | Your full name, said on every call. Needed for real calls. |
+| `HAGGLE_CALLBACK` | Optional: the number shops can reach you at, said on every call. Without it, that is the line your call agent dials from. |
 | `HAGGLE_DATA` | Where quotes, the sign-in and the owner key are kept. Default `.data`. |
 | `HAGGLE_FIRST_VISIT` | Set to `yes` only on an address the host keeps private, such as a Sprite's. The first browser to open it becomes the owner's, and you can let in one more device at a time. |
 | `ZEROROUTER_API_KEY` | Key for the chat model. |

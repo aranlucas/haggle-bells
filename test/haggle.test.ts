@@ -159,7 +159,7 @@ test("the call agent gets one guarded request and its log becomes a result", asy
     transcripts: [{ user: "assistant", text: "Hi, I'm an AI" }, { user: "user", text: "$180" }],
   };
   const caller = new DigitsCaller({
-    origin: "https://calls.example", retryMs: 0, token: async () => "t", expectedLine: "+12065550100",
+    origin: "https://calls.example", retryMs: 0, token: async () => "t",
     fetch: async (url, init) => {
       sent.push({ url: String(url), body: init?.body ? JSON.parse(String(init.body)) : undefined, auth: new Headers(init?.headers).get("authorization") });
       if (sent.length === 2) {
@@ -169,7 +169,7 @@ test("the call agent gets one guarded request and its log becomes a result", asy
     },
   });
   const plan = planQuote(practiceJob, suds, "quote-suds");
-  const done = await caller.call(plan, suds, () => {});
+  const done = await caller.call(plan, suds, () => {}, { line: "+12065550100" });
   assert.equal(done.reached, true);
   assert.deepEqual(done.lines.map((line) => line.speaker), ["agent", "business"]);
   assert.deepEqual(sent[0]?.body, {

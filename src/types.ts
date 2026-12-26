@@ -16,6 +16,8 @@ export interface Job {
   caller: string;
   /** The number a business can call back, in full US form. Every call gives it. */
   callback: string;
+  /** The line the calls come from, as it was when the owner's job was planned. */
+  line?: string;
   /** Private: the most the owner would pay. It must never reach a call. */
   ceiling?: Cents;
 }

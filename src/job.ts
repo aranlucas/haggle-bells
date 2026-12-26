@@ -33,7 +33,7 @@ function items(labels: string[]): ScopeItem[] {
   });
 }
 
-export function jobFrom(input: HaggleInput, owner: { caller: string; callback: string }): { job: Job; businesses: Business[] } {
+export function jobFrom(input: HaggleInput, owner: Pick<Job, "caller" | "callback" | "line">): { job: Job; businesses: Business[] } {
   return {
     job: {
       id: randomUUID().slice(0, 8),

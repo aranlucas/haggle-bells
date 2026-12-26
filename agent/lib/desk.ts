@@ -25,6 +25,8 @@ export class Desk {
   private readonly data = process.env["HAGGLE_DATA"] ?? ".data";
   private readonly board: PrivateFile<State>;
   private readonly caller: Caller;
+  /** The real call agent. Practice has none. */
+  private readonly phone: DigitsCaller | undefined;
   private haggle: Haggle | undefined;
   private readonly keys: PrivateFile<Owner>;
   private owner: Owner = { key: "", claimed: true };
@@ -47,14 +49,13 @@ export class Desk {
         store: new PrivateFile<Grant>(path.join(this.data, "grant.json")),
         fetch: callAgentFetch,
       });
-      const expectedLine = process.env["HAGGLE_LINE"];
       this.signIn = signIn;
-      this.caller = new DigitsCaller({
+      this.phone = new DigitsCaller({
         origin: gateway,
         token: () => signIn.token(),
         fetch: callAgentFetch,
-        ...(expectedLine ? { expectedLine } : {}),
       });
+      this.caller = this.phone;
     }
   }
 
@@ -132,14 +133,7 @@ export class Desk {
       throw new DeskError("A call is still going. Wait for it to finish before starting a new job.");
     }
 
-    const caller = process.env["HAGGLE_CALLER"] ?? (this.live ? "" : "Lucas Arango");
-    const callback = process.env["HAGGLE_CALLBACK"] ?? (this.live ? "" : "+12065550100");
-
-    if (!caller || !callback) {
-      throw new DeskError("The owner has to set their name and callback number before real calls can be planned.");
-    }
-
-    const { job, businesses } = jobFrom(input, { caller, callback });
+    const { job, businesses } = jobFrom(input, await this.identity());
     const state = Haggle.create(job, businesses);
 
     if (this.haggle) {
@@ -151,6 +145,28 @@ export class Desk {
     this.save(state);
 
     return this.view();
+  }
+
+  /** Who the calls are for, and where shops can call back: the owner's own line unless they set another. */
+  private async identity(): Promise<{ caller: string; callback: string; line?: string }> {
+    const caller = process.env["HAGGLE_CALLER"];
+    const callback = process.env["HAGGLE_CALLBACK"];
+
+    if (!this.phone) {
+      return { caller: caller ?? "Lucas Arango", callback: callback ?? "+12065550100" };
+    }
+
+    if (!caller) {
+      throw new DeskError("The owner has to set their name before real calls can be planned.");
+    }
+
+    if (!(await this.signIn?.linked())) {
+      throw new DeskError("The owner has to sign in to their call agent first, with the button on the board.");
+    }
+
+    const line = await this.phone.line();
+
+    return { caller, callback: callback ?? line, line };
   }
 
   /** The running haggle. Only the board's buttons use this, never a tool. */

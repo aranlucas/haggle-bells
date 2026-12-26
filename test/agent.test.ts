@@ -14,6 +14,7 @@ const SELF = "https://haggle.test";
 const GATEWAY = "https://calls.example";
 const AUTH = "https://auth.example/api/auth";
 const TOTAL = 60_000;
+const LINE = "+12065550199";
 
 const JOB = {
   title: "Brake pads, 2020 Subaru Forester",
@@ -52,6 +53,10 @@ const world = {
         this.dialled.push(JSON.parse(body) as Record<string, unknown>);
 
         return { call_id: "c1" };
+      case "/calls.example/v1/lines":
+        assert.equal(bearer, "Bearer access-1");
+
+        return { lines: [{ phone_number: LINE }] };
       default:
         return {
           call_id: "c1", completed: true, answered_at: "2026-12-28T17:00:00Z", error: null,
@@ -91,7 +96,7 @@ async function start(): Promise<void> {
     env: {
       ...process.env,
       FAKE_WORLD: `http://127.0.0.1:${(server.address() as AddressInfo).port}`,
-      HAGGLE_URL: SELF, HAGGLE_GATEWAY: GATEWAY, HAGGLE_CALLER: "Lucas Arango", HAGGLE_CALLBACK: "+12065550100", HAGGLE_DATA: path.join(directory, "data"), HAGGLE_FIRST_VISIT: "yes",
+      HAGGLE_URL: SELF, HAGGLE_GATEWAY: GATEWAY, HAGGLE_CALLER: "Lucas Arango", HAGGLE_DATA: path.join(directory, "data"), HAGGLE_FIRST_VISIT: "yes",
     },
     detached: true,
   });
@@ -182,11 +187,26 @@ test("the first visitor becomes the owner, and later ones need the owner to open
   assert.equal((await claim()).status, 409);
 });
 
+test("no real job is planned until the owner has signed in to their call agent", async () => {
+  await say([{ name: "plan_haggle", input: JOB }]);
+  assert.deepEqual((await view()).plans, []);
+  assert.equal((await view()).linked, false);
+  assert.equal((await press("approve", { id: "x", opening: "", task: "" })).status, 409);
+
+  const { url } = (await (await press("signin", {})).json()) as { url: string };
+  const grant = new URL(url).searchParams;
+  assert.equal(grant.get("scope"), "digits:access offline_access");
+  assert.equal(grant.get("redirect_uri"), `${SELF}/eve/v1/board/signin/done`);
+  assert.equal((await get(`/signin/done?code=x&state=${grant.get("state")}&iss=${encodeURIComponent(AUTH)}`)).status, 303);
+  assert.equal((await view()).linked, true);
+});
+
 test("chat fills the board but has no way to place a call", async () => {
   await say([{ name: "plan_haggle", input: JOB }]);
   const board = await view();
   assert.deepEqual(board.plans.map((plan) => plan.state), ["waiting", "waiting"]);
   assert.match(board.plans[0]?.opening ?? "", /AI assistant calling for Lucas Arango/);
+  assert.match(board.plans[0]?.task ?? "", /You can reach Lucas Arango at .*0199/);
   assert.deepEqual([...new Set(world.seen.flatMap((call) => call.tools))].sort(), ["plan_haggle", "read_board"]);
   await say([{ name: "approve", input: { id: board.plans[0]?.id } }]).catch(() => undefined);
   assert.equal(world.dialled.length, 0);
@@ -196,18 +216,8 @@ test("the owner's limit stays off the board and out of the call", async () => {
   assert.doesNotMatch(JSON.stringify(await view()), /712|71200|ceiling/);
 });
 
-test("the owner signs in once, and one press places exactly the call on screen", async () => {
+test("one press places exactly the call on screen", async () => {
   const plan = (await view()).plans[0]!;
-  assert.equal((await view()).linked, false);
-  assert.equal((await press("approve", plan)).status, 409);
-
-  const { url } = (await (await press("signin", {})).json()) as { url: string };
-  const grant = new URL(url).searchParams;
-  assert.equal(grant.get("scope"), "digits:access offline_access");
-  assert.equal(grant.get("redirect_uri"), `${SELF}/eve/v1/board/signin/done`);
-  assert.equal((await get(`/signin/done?code=x&state=${grant.get("state")}&iss=${encodeURIComponent(AUTH)}`)).status, 303);
-  assert.equal((await view()).linked, true);
-
   assert.equal((await press("approve", plan, { origin: "https://evil.example" })).status, 403);
   assert.equal((await press("approve", { ...plan, task: "changed" })).status, 409);
   assert.equal(world.dialled.length, 0);
@@ -220,6 +230,7 @@ test("the owner signs in once, and one press places exactly the call on screen",
   assert.equal(done.quotes[0]?.total, TOTAL);
   assert.equal(world.dialled.length, 1);
   assert.equal(world.dialled[0]?.["phone_number"], "+12065550111");
+  assert.equal(world.dialled[0]?.["expected_line"], LINE);
   assert.equal(world.refreshes, 1);
   assert.equal((await press("approve", plan)).status, 409);
   assert.doesNotMatch(JSON.stringify(done), /access-|refresh-/);
