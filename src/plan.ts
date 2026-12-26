@@ -48,6 +48,9 @@ export function findLeverage(target: Quote, quotes: Quote[], now = new Date()): 
 
 const US_NUMBER = /^\+1[2-9]\d{2}[2-9]\d{6}$/;
 
+/** Calls name the owner by first name only. Their full name stays off the phone and out of the briefing. */
+export const firstName = (job: Pick<Job, "caller">) => job.caller.trim().split(/\s+/)[0] ?? job.caller;
+
 /** A number the way a person would read it out: 206-555-0100. */
 export const readable = (number: string) => `${number.slice(2, 5)}-${number.slice(5, 8)}-${number.slice(8)}`;
 
@@ -57,7 +60,7 @@ function callbackRule(job: Job): string {
     throw new PlanError("Every call has to give a callback number. Add one, like +12065550123.");
   }
 
-  return `Before the call ends, say: "You can reach ${job.caller} at ${readable(job.callback)}." Give no other contact details.`;
+  return `Before the call ends, say: "You can reach ${firstName(job)} at ${readable(job.callback)}." Give no other contact details.`;
 }
 
 function sealed(job: Job, plan: CallPlan): CallPlan {
@@ -83,7 +86,7 @@ export function planQuote(job: Job, business: Business, id: string): CallPlan {
     id,
     businessId: business.id,
     kind: "quote",
-    opening: `Hi, I'm an AI assistant calling for ${job.caller}, and I'm taking notes. Could I get a price for ${job.request}?`,
+    opening: `Hi, I'm an AI assistant calling for ${firstName(job)}, and I'm taking notes. Could I get a price for ${job.request}?`,
     task: [
       `Get a price from ${business.name} for ${job.request}.`,
       `Ask for the full total with every fee and tax, what the base price is, and what each fee is. Then ask whether the total includes each of these:\n${list(job.scope.map((s) => s.label))}`,
@@ -115,7 +118,7 @@ export function planBargain(job: Job, business: Business, quote: Quote, quotes: 
     id,
     businessId: business.id,
     kind: "bargain",
-    opening: `Hi, I'm an AI assistant calling back for ${job.caller} about ${job.request}, and I'm taking notes.${theirs} Do you have a minute?`,
+    opening: `Hi, I'm an AI assistant calling back for ${firstName(job)} about ${job.request}, and I'm taking notes.${theirs} Do you have a minute?`,
     task: [
       `Call ${business.name} back about their quote for ${job.request}.`,
       ...(asks.length ? [`First clear these up:\n${list(asks)}`] : []),

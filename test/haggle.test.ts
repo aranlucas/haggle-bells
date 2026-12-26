@@ -66,8 +66,10 @@ test("the owner's ceiling never reaches a call", () => {
 
 test("every call says who it is for and gives a callback number", () => {
   const plan = planQuote(practiceJob, suds, "p");
-  assert.match(plan.opening, /AI assistant calling for Lucas Arango/);
-  assert.match(plan.task, /You can reach Lucas Arango at 206-555-0100/);
+  assert.match(plan.opening, /AI assistant calling for Lucas, /);
+  assert.match(plan.task, /You can reach Lucas at 206-555-0100/);
+  // The owner's full name stays out of everything the call agent is told.
+  assert.doesNotMatch(`${plan.opening}\n${plan.task}`, /Arango/);
   assert.throws(() => planQuote({ ...practiceJob, callback: "" }, suds, "p"), /callback number/);
 });
 
