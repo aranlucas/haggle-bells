@@ -294,7 +294,9 @@ test("the owner's limit stays off the board and out of the call", async () => {
 });
 
 test("one press places exactly the call on screen", async () => {
+  assert.equal((await view()).callback, LINE);
   const plan = (await view()).plans[0]!;
+  assert.match(plan.task, /You can reach Lucas Arango at 206-555-0199/);
   assert.equal((await press("approve", plan, { origin: "https://evil.example" })).status, 403);
   assert.equal((await press("approve", { ...plan, task: "changed" })).status, 409);
   assert.equal(world.dialled.length, 0);
