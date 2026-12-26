@@ -155,8 +155,10 @@ before(async () => {
     let body = "";
     request.on("data", (chunk: Buffer) => (body += chunk));
     request.on("end", () => {
-      if (request.url === "/haggle.test/eve/v1/board") {
-        response.writeHead(world.guarded ? 302 : 200, world.guarded ? { location: "https://host.example/sign-in" } : {}).end();
+      if (request.url === "/haggle.test/eve/v1/board/knock") {
+        // A guarding host refuses by itself. An open one passes the request on to the app.
+        void (world.guarded ? Promise.resolve(new Response(null, { status: 401 })) : fetch(`${base}/eve/v1/board/knock`)).then((answer) =>
+          response.writeHead(answer.status, Object.fromEntries(answer.headers)).end());
 
         return;
       }

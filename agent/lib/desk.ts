@@ -13,6 +13,9 @@ export class DeskError extends Error {}
 
 export const OWNER_COOKIE = "haggle_owner";
 
+/** Only this app sends it, in answer to its own look from outside. */
+export const KNOCK_HEADER = "x-haggle-bells";
+
 /** How long one look at whether the address is still private counts for. */
 const PRIVATE_FOR_MS = 60_000;
 
@@ -108,8 +111,9 @@ export class Desk {
    */
   private hostGuards(): Promise<boolean> {
     if (!this.guarded || Date.now() > this.guarded.until) {
-      const answer = callAgentFetch(`${this.self}/eve/v1/board`, { redirect: "manual", signal: AbortSignal.timeout(10_000) }).then(
-        (response) => response.status === 302 && new URL(response.headers.get("location") ?? "", this.self).host !== new URL(this.self).host,
+      const answer = callAgentFetch(`${this.self}/eve/v1/board/knock`, { redirect: "manual", signal: AbortSignal.timeout(10_000) }).then(
+        // The host turns a stranger away with a redirect or a refusal. Our own header means it let them in.
+        (response) => [302, 401, 403].includes(response.status) && !response.headers.has(KNOCK_HEADER),
         (error: unknown) => {
           console.error("Could not check that the address is private:", error);
           this.guarded = undefined;

@@ -3,7 +3,7 @@ import { z } from "zod";
 import { NotAllowed } from "../../src/engine.ts";
 import { PlanError } from "../../src/plan.ts";
 import { SignInError } from "../../src/signin.ts";
-import { desk, DeskError, OWNER_COOKIE, type Desk } from "../lib/desk.ts";
+import { desk, DeskError, KNOCK_HEADER, OWNER_COOKIE, type Desk } from "../lib/desk.ts";
 
 const HEADERS = { "Cache-Control": "no-store" };
 const approval = z.object({ id: z.string(), opening: z.string(), task: z.string() });
@@ -91,6 +91,7 @@ export default defineChannel({
         return (await at.isOwner(request)) ? Response.json(await at.view(), { headers: HEADERS }) : refuse(401, LOCKED);
       }),
     ),
+    GET("/eve/v1/board/knock", async () => new Response(null, { status: 401, headers: { ...HEADERS, [KNOCK_HEADER]: "here" } })),
     GET("/eve/v1/board/signin/done", (request) =>
       answer(async () => {
         const at = await desk();
