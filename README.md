@@ -27,6 +27,8 @@ Built with [eve](https://eve.dev) for the agent and Next.js for the screen. Node
 | `ZEROROUTER_API_KEY` | Key for the chat model. |
 | `HAGGLE_MODEL_URL` | Optional: another OpenAI-compatible address for the chat model, such as a Sprites connector that adds the key itself. |
 
+On a Sprite, run `./sprite-start.sh` as the service on port 8080. It clears an agent left over from a killed run first.
+
 Open `HAGGLE_URL/eve/v1/board/owner?key=...` once with the key from `.data/owner.json`. Nobody else can see, chat or press anything. `npm run build:preview` writes a one-file practice page that runs with no server.
 
 ## Where things are
