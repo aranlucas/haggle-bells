@@ -32,8 +32,9 @@ a{color:var(--pine);text-underline-offset:3px}
 a:focus-visible{outline:4px solid #1456d8;outline-offset:3px}
 .shops{display:grid;gap:10px;list-style:none;padding:0;margin:0}
 .shops li{display:flex;flex-wrap:wrap;align-items:center;gap:6px 14px;background:#fff;border-radius:16px;padding:10px 14px}
-.shops li>span{flex:1 1 220px;overflow-wrap:anywhere}
+.shops li>span:first-child{flex:1 1 220px;overflow-wrap:anywhere}
 .shops small{display:block;font-size:15px}
+.number{white-space:nowrap}
 .fake{background:var(--gold);border-radius:99px;padding:1px 10px;font-weight:600;font-size:15px}
 #quotes{display:grid;gap:14px}
 .quote{background:#fff;border-radius:16px;padding:14px}

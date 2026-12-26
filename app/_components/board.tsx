@@ -63,7 +63,7 @@ function Shops({ view, act }: { readonly view: View; readonly act: Act }) {
             <li key={plan.id}>
               <span>
                 <b>{view.names[plan.businessId]}</b>
-                {shop ? <> {tidy(shop.phone)}</> : null}
+                {shop ? <> <span className="number">{tidy(shop.phone)}</span></> : null}
                 {shop?.source ? <small>Number from <Source shop={shop} /></small> : null}
               </span>
               <em>{STATES[plan.state]}</em>
@@ -124,7 +124,7 @@ function Next({ view, act }: { readonly view: View; readonly act: Act }) {
               : "They're the cheapest so far, so it just asks nicely. It has no lower price to mention."}
         </p>
         <p>
-          <b>{shop ? tidy(shop.phone) : null}</b>
+          <b className="number">{shop ? tidy(shop.phone) : null}</b>
           {shop?.source ? <> from <Source shop={shop} /></> : null}
         </p>
         <blockquote>{plan.opening}</blockquote>
