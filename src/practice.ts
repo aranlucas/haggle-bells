@@ -1,5 +1,5 @@
 import { dollars } from "./money.ts";
-import { readable } from "./plan.ts";
+import { firstName, readable } from "./plan.ts";
 import type { Business, Caller, CallPlan, CallResult, Job, Line } from "./types.ts";
 
 export const brakeScope: Job["scope"] = [
@@ -64,7 +64,7 @@ const scripts: Record<string, Script> = {
   },
 };
 
-const reach = (job: Job) => `You can reach ${job.caller} at ${readable(job.callback)}.`;
+const reach = (job: Job) => `You can reach ${firstName(job)} at ${readable(job.callback)}.`;
 
 type Say = (speaker: Line["speaker"], text: string) => Promise<void>;
 

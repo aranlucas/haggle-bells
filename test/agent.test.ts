@@ -275,8 +275,8 @@ test("chat fills the board but has no way to place a call", async () => {
   assert.deepEqual(board.phones["shop1"], { phone: "+12065550111", source: "their own page, shop1.example", url: "https://shop1.example/brakes" });
   assert.equal(board.phones["shop2"]?.source, "a search result for shop2.example");
   assert.deepEqual(board.plans.map((plan) => plan.state), ["waiting", "waiting"]);
-  assert.match(board.plans[0]?.opening ?? "", /AI assistant calling for Lucas Arango/);
-  assert.match(board.plans[0]?.task ?? "", /You can reach Lucas Arango at .*0199/);
+  assert.match(board.plans[0]?.opening ?? "", /AI assistant calling for Lucas, /);
+  assert.match(board.plans[0]?.task ?? "", /You can reach Lucas at .*0199/);
   assert.deepEqual([...new Set(world.seen.flatMap((call) => call.tools))].sort(), ["eve__search", "eve__tool", "find_shops", "plan_haggle", "read_board"]);
   await say([{ name: "approve", input: { id: board.plans[0]?.id } }]).catch(() => undefined);
   assert.equal(world.dialled.length, 0);
@@ -301,7 +301,7 @@ test("the owner's limit stays off the board and out of the call", async () => {
 test("one press places exactly the call on screen", async () => {
   assert.equal((await view()).callback, LINE);
   const plan = (await view()).plans[0]!;
-  assert.match(plan.task, /You can reach Lucas Arango at 206-555-0199/);
+  assert.match(plan.task, /You can reach Lucas at 206-555-0199/);
   assert.equal((await press("approve", plan, { origin: "https://evil.example" })).status, 403);
   assert.equal((await press("approve", { ...plan, task: "changed" })).status, 409);
   assert.equal(world.dialled.length, 0);
