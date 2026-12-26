@@ -13,9 +13,8 @@ export class DeskError extends Error {}
 
 export const OWNER_COOKIE = "haggle_owner";
 
-interface Owner { key: string; claimed: boolean }
-
-const DOOR_OPEN_MS = 10 * 60_000;
+/** How long one look at whether the address is still private counts for. */
+const PRIVATE_FOR_MS = 60_000;
 
 /** Holds the one haggle in progress. The board and the chat tools share it. */
 export class Desk {
@@ -28,15 +27,15 @@ export class Desk {
   /** The real call agent. Practice has none. */
   private readonly phone: DigitsCaller | undefined;
   private haggle: Haggle | undefined;
-  private readonly keys: PrivateFile<Owner>;
-  private owner: Owner = { key: "", claimed: true };
-  private doorOpenUntil = 0;
+  private readonly keys: PrivateFile<{ key: string }>;
+  private ownerKey = "";
+  private guarded: { until: number; answer: Promise<boolean> } | undefined;
   private writing: Promise<void> = Promise.resolve();
 
   private constructor() {
     const gateway = process.env["HAGGLE_GATEWAY"]?.replace(/\/$/, "");
     this.live = gateway !== undefined;
-    this.keys = new PrivateFile<Owner>(path.join(this.data, "owner.json"));
+    this.keys = new PrivateFile<{ key: string }>(path.join(this.data, "owner.json"));
     this.board = new PrivateFile<State>(path.join(this.data, this.live ? "board.json" : "practice.json"));
 
     if (gateway === undefined) {
@@ -63,11 +62,10 @@ export class Desk {
     const desk = new Desk();
     const owner = await desk.keys.read();
 
-    if (owner) {
-      desk.owner = owner;
-    } else {
-      desk.owner = { key: randomBytes(32).toString("base64url"), claimed: false };
-      await desk.keys.write(desk.owner);
+    desk.ownerKey = owner?.key ?? randomBytes(32).toString("base64url");
+
+    if (!owner) {
+      await desk.keys.write({ key: desk.ownerKey });
     }
 
     const saved = await desk.board.read();
@@ -86,39 +84,43 @@ export class Desk {
   }
 
   isOwnerKey(key: string): boolean {
-    return same(key, this.owner.key);
+    return same(key, this.ownerKey);
   }
 
-  isOwner(request: Request): boolean {
+  /** The owner is whoever holds the owner link's cookie, or anyone their host's own sign-in let through. */
+  async isOwner(request: Request): Promise<boolean> {
     const cookies = request.headers.get("cookie")?.split(/;\s*/) ?? [];
     const cookie = cookies.find((candidate) => candidate.startsWith(`${OWNER_COOKIE}=`))?.slice(OWNER_COOKIE.length + 1);
 
-    return cookie !== undefined && this.isOwnerKey(cookie);
+    if (cookie !== undefined && this.isOwnerKey(cookie)) {
+      return true;
+    }
+
+    // Without our own cookie, a request that changes something must come from this very page.
+    const own = request.method === "GET" || request.headers.get("origin") === new URL(this.self).origin;
+
+    return own && process.env["HAGGLE_PRIVATE_ADDRESS"] === "yes" && (await this.hostGuards());
   }
 
   /**
-   * On a private address, where the host already lets in only the owner, the first browser to ask
-   * becomes theirs. After that the door stays shut unless they open it again for another device.
+   * Whether the host still asks strangers to sign in. The app looks at its own address from outside,
+   * so if someone ever makes that address public, the board locks again by itself.
    */
-  canClaim(): boolean {
-    return process.env["HAGGLE_FIRST_VISIT"] === "yes" && (!this.owner.claimed || Date.now() < this.doorOpenUntil);
-  }
+  private hostGuards(): Promise<boolean> {
+    if (!this.guarded || Date.now() > this.guarded.until) {
+      const answer = callAgentFetch(`${this.self}/eve/v1/board`, { redirect: "manual", signal: AbortSignal.timeout(10_000) }).then(
+        (response) => response.status === 302 && new URL(response.headers.get("location") ?? "", this.self).host !== new URL(this.self).host,
+        (error: unknown) => {
+          console.error("Could not check that the address is private:", error);
+          this.guarded = undefined;
 
-  /** Takes the open place, once, and returns the key for that browser's cookie. */
-  async claim(): Promise<string> {
-    if (!this.canClaim()) {
-      throw new DeskError("Haggle Bells already has its owner. Open the door from the device you used first.");
+          return false;
+        },
+      );
+      this.guarded = { until: Date.now() + PRIVATE_FOR_MS, answer };
     }
 
-    this.doorOpenUntil = 0;
-    this.owner = { ...this.owner, claimed: true };
-    await this.keys.write(this.owner);
-
-    return this.owner.key;
-  }
-
-  openDoor(): void {
-    this.doorOpenUntil = Date.now() + DOOR_OPEN_MS;
+    return this.guarded.answer;
   }
 
   async view(): Promise<View> {

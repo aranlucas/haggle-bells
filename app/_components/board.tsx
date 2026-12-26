@@ -12,7 +12,7 @@ function cheapest(view: View) {
 }
 
 /** A button that waits for its action and shows a refusal beside it. */
-export function Do({ run, quiet, children, id }: { readonly run: () => Promise<void>; readonly quiet?: boolean; readonly children: ReactNode; readonly id?: string }) {
+function Do({ run, quiet, children, id }: { readonly run: () => Promise<void>; readonly quiet?: boolean; readonly children: ReactNode; readonly id?: string }) {
   const [busy, setBusy] = useState(false);
   const [trouble, setTrouble] = useState("");
 

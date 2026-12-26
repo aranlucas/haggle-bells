@@ -12,8 +12,6 @@ const pick = z.object({ businessId: z.string() });
 
 const refuse = (status: number, error: string) => Response.json({ error }, { status, headers: HEADERS });
 const LOCKED = "Open Haggle Bells with your owner link.";
-const ownerCookie = (at: Desk, key: string) =>
-  `${OWNER_COOKIE}=${key}; HttpOnly; SameSite=Lax; Path=/; Max-Age=1209600${at.self.startsWith("https://") ? "; Secure" : ""}`;
 const go = (to: string, cookie?: string) =>
   new Response(null, { status: 303, headers: { ...HEADERS, Location: to, ...(cookie ? { "Set-Cookie": cookie } : {}) } });
 
@@ -64,7 +62,6 @@ const ACTIONS: Record<string, (at: Desk, body: unknown) => Promise<unknown>> = {
 
     return at.view();
   },
-  door: async (at) => (at.openDoor(), at.view()),
   skip: async (at, body) => (at.active().skip(planId.parse(body).id), at.view()),
   retry: async (at, body) => (at.active().retry(planId.parse(body).id), at.view()),
   choose: async (at, body) => (at.active().choose(pick.parse(body).businessId), at.view()),
@@ -82,23 +79,23 @@ export default defineChannel({
           return refuse(403, "That owner link is not right.");
         }
 
-        return go("/", ownerCookie(at, key));
+        const secure = at.self.startsWith("https://") ? "; Secure" : "";
+
+        return go("/", `${OWNER_COOKIE}=${key}; HttpOnly; SameSite=Lax; Path=/; Max-Age=1209600${secure}`);
       }),
     ),
     GET("/eve/v1/board", (request) =>
       answer(async () => {
         const at = await desk();
 
-        return at.isOwner(request)
-          ? Response.json(await at.view(), { headers: HEADERS })
-          : Response.json({ error: LOCKED, claim: at.canClaim() }, { status: 401, headers: HEADERS });
+        return (await at.isOwner(request)) ? Response.json(await at.view(), { headers: HEADERS }) : refuse(401, LOCKED);
       }),
     ),
     GET("/eve/v1/board/signin/done", (request) =>
       answer(async () => {
         const at = await desk();
 
-        if (!at.isOwner(request) || !at.signIn) {
+        if (!(await at.isOwner(request)) || !at.signIn) {
           return refuse(401, LOCKED);
         }
 
@@ -117,13 +114,7 @@ export default defineChannel({
           return refuse(403, "That request did not come from this page.");
         }
 
-        if (params["action"] === "claim") {
-          const cookie = ownerCookie(at, await at.claim());
-
-          return Response.json(await at.view(), { headers: { ...HEADERS, "Set-Cookie": cookie } });
-        }
-
-        if (!at.isOwner(request)) {
+        if (!(await at.isOwner(request))) {
           return refuse(401, LOCKED);
         }
 

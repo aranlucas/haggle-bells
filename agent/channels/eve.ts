@@ -4,7 +4,7 @@ import { desk } from "../lib/desk.ts";
 
 /** Only the owner's browser may chat. */
 const owner: AuthFn<Request> = async (request) =>
-  (await desk()).isOwner(request)
+  (await (await desk()).isOwner(request))
     ? { authenticator: "haggle-owner", principalId: "owner", principalType: "user", attributes: {} }
     : null;
 

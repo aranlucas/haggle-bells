@@ -28,6 +28,7 @@ const JOB = {
 
 /** Stands in for the model's log, the call agent and its sign-in service. It never dials. */
 const world = {
+  guarded: false,
   dialled: [] as Record<string, unknown>[],
   refreshes: 0,
   seen: [] as { tools: string[]; prompt: string }[],
@@ -96,7 +97,7 @@ async function start(): Promise<void> {
     env: {
       ...process.env,
       FAKE_WORLD: `http://127.0.0.1:${(server.address() as AddressInfo).port}`,
-      HAGGLE_URL: SELF, HAGGLE_GATEWAY: GATEWAY, HAGGLE_CALLER: "Lucas Arango", HAGGLE_DATA: path.join(directory, "data"), HAGGLE_FIRST_VISIT: "yes",
+      HAGGLE_URL: SELF, HAGGLE_GATEWAY: GATEWAY, HAGGLE_CALLER: "Lucas Arango", HAGGLE_DATA: path.join(directory, "data"), HAGGLE_PRIVATE_ADDRESS: "yes",
     },
     detached: true,
   });
@@ -116,6 +117,13 @@ async function stop(): Promise<void> {
   const gone = new Promise((resolve) => agent.once("exit", resolve));
   process.kill(-(agent.pid ?? 0), "SIGTERM");
   await gone;
+}
+
+/** Starts again with the host either asking strangers to sign in, or not. */
+async function restart(guarded: boolean): Promise<void> {
+  world.guarded = guarded;
+  await stop();
+  await start();
 }
 
 const cookie = () => ({ cookie: `haggle_owner=${key}` });
@@ -147,6 +155,12 @@ before(async () => {
     let body = "";
     request.on("data", (chunk: Buffer) => (body += chunk));
     request.on("end", () => {
+      if (request.url === "/haggle.test/eve/v1/board") {
+        response.writeHead(world.guarded ? 302 : 200, world.guarded ? { location: "https://host.example/sign-in" } : {}).end();
+
+        return;
+      }
+
       response.setHeader("content-type", "application/json");
       response.end(JSON.stringify(world.answer(request.url ?? "", body, request.headers.authorization)));
     });
@@ -173,18 +187,18 @@ test("strangers can neither look, chat nor press", async () => {
   assert.match(entered.headers.get("set-cookie") ?? "", /HttpOnly; SameSite=Lax; Path=\/; Max-Age=\d+; Secure/);
 });
 
-test("the first visitor becomes the owner, and later ones need the owner to open the door", async () => {
-  const claim = (origin = SELF) => press("claim", {}, { cookie: "", origin });
-  assert.equal(((await (await get("", {})).json()) as { claim: boolean }).claim, true);
-  assert.equal((await claim("https://evil.example")).status, 403);
-  const first = await claim();
-  assert.equal(first.status, 200);
-  assert.match(first.headers.get("set-cookie") ?? "", new RegExp(`haggle_owner=${key}; HttpOnly`));
-  assert.equal((await claim()).status, 409);
-  assert.equal((await press("door", {}, { cookie: "" })).status, 401);
-  assert.equal((await press("door", {})).status, 200);
-  assert.equal((await claim()).status, 200);
-  assert.equal((await claim()).status, 409);
+test("on a private address the host's own sign-in is enough, but only from this page", async () => {
+  await restart(true);
+  assert.equal((await get("", {})).status, 200);
+  assert.equal((await press("skip", { id: "x" }, { cookie: "" })).status, 409);
+  assert.equal((await press("skip", { id: "x" }, { cookie: "", origin: "https://evil.example" })).status, 403);
+  const chat = (origin: string) => fetch(`${base}/eve/v1/session`, { method: "POST", headers: { "content-type": "application/json", origin }, body: JSON.stringify({ message: "[]" }) });
+  assert.equal((await chat("https://evil.example")).status, 401);
+  assert.equal((await chat(SELF)).ok, true);
+
+  // The address is made public: strangers now get straight through to the app, so it locks.
+  await restart(false);
+  assert.equal((await get("", {})).status, 401);
 });
 
 test("no real job is planned until the owner has signed in to their call agent", async () => {
@@ -247,5 +261,4 @@ test("a restart keeps the quotes and never redials a call that was running", asy
   assert.deepEqual(board.plans.slice(0, 2).map((plan) => plan.state), ["done", "failed"]);
   assert.equal(board.quotes[0]?.total, TOTAL);
   assert.equal(world.dialled.length, 1);
-  assert.equal((await press("claim", {}, { cookie: "" })).status, 409);
 });
