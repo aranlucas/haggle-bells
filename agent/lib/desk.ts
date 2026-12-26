@@ -7,7 +7,8 @@ import { PracticeCaller } from "../../src/practice.ts";
 import { PrivateFile, same, SignIn, type Grant } from "../../src/signin.ts";
 import type { Caller } from "../../src/types.ts";
 import { emptyView, viewOf, type View } from "../../src/view.ts";
-import { callAgentFetch } from "./external.ts";
+import { findShops, numbersIn, type Shop } from "../../src/shops.ts";
+import { callAgentFetch, readPage, searchWeb } from "./external.ts";
 
 export class DeskError extends Error {}
 
@@ -32,6 +33,8 @@ export class Desk {
   private haggle: Haggle | undefined;
   private readonly keys: PrivateFile<{ key: string }>;
   private ownerKey = "";
+  /** Shops the web search turned up, by number. */
+  private readonly found = new Map<string, Shop>();
   private guarded: { until: number; answer: Promise<boolean> } | undefined;
   private writing: Promise<void> = Promise.resolve();
 
@@ -133,13 +136,44 @@ export class Desk {
     return this.haggle ? viewOf(this.haggle, status) : emptyView(status);
   }
 
-  /** Puts a new job on the board. It dials nobody. */
-  async plan(input: HaggleInput): Promise<View> {
+  /** Looks for shops near the owner. */
+  async findShops(what: string, near = process.env["HAGGLE_AREA"]): Promise<{ area: string; shops: Shop[] }> {
+    if (!near) {
+      throw new DeskError("Ask the owner which city they are in, then search again with it.");
+    }
+
+    let shops: Shop[];
+
+    try {
+      shops = await findShops({ search: searchWeb, read: readPage }, what, near);
+    } catch (error) {
+      console.error("Search failed:", error);
+
+      throw new DeskError("The web search is not working right now. Ask the owner to try again, or to name a shop and its number.");
+    }
+
+    for (const shop of shops) {
+      this.found.set(shop.phone, shop);
+    }
+
+    return { area: near, shops };
+  }
+
+  /** Puts a new job on the board. It dials nobody. `said` is what the owner typed in this chat. */
+  async plan(input: HaggleInput, said = ""): Promise<View> {
     if (this.haggle?.state.plans.some((plan) => plan.state === "calling")) {
       throw new DeskError("A call is still going. Wait for it to finish before starting a new job.");
     }
 
-    const { job, businesses } = jobFrom(input, await this.identity());
+    const { job, businesses } = jobFrom(input, await this.identity(), (phone) => {
+      const shop = this.found.get(phone);
+
+      if (shop) {
+        return { source: shop.onOwnPage ? `their own page, ${shop.site}` : `a search result for ${shop.site}`, url: shop.url };
+      }
+
+      return numbersIn(said).includes(phone) ? { source: "you, in the chat" } : undefined;
+    });
     const state = Haggle.create(job, businesses);
 
     if (this.haggle) {

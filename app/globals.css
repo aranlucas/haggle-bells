@@ -28,6 +28,13 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;font:15px/1.5 Fredoka,Verdana,sa
 .talk li.ours{justify-self:end;background:var(--pine);color:#fff}
 .talk b{display:block;font-size:14px}
 .talk span{white-space:pre-wrap}
+a{color:var(--pine);text-underline-offset:3px}
+a:focus-visible{outline:4px solid #1456d8;outline-offset:3px}
+.shops{display:grid;gap:10px;list-style:none;padding:0;margin:0}
+.shops li{display:flex;flex-wrap:wrap;align-items:center;gap:6px 14px;background:#fff;border-radius:16px;padding:10px 14px}
+.shops li>span{flex:1 1 220px;overflow-wrap:anywhere}
+.shops small{display:block;font-size:15px}
+.fake{background:var(--gold);border-radius:99px;padding:1px 10px;font-weight:600;font-size:15px}
 #quotes{display:grid;gap:14px}
 .quote{background:#fff;border-radius:16px;padding:14px}
 .price{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 12px}
@@ -36,4 +43,4 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;font:15px/1.5 Fredoka,Verdana,sa
 .bar i{display:block;height:100%;background:var(--pine)}
 .quote ul{margin:6px 0 10px;padding-left:20px}
 .picked{outline:5px solid var(--gold)}
-@media(min-width:860px){main{grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:start}.wide{grid-column:1/-1}#quotes{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(min-width:860px){main{grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:start}.wide{grid-column:1/-1}.ask{position:sticky;top:16px}#quotes{grid-template-columns:repeat(3,minmax(0,1fr))}}

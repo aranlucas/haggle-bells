@@ -36,6 +36,46 @@ function Do({ run, quiet, children, id }: { readonly run: () => Promise<void>; r
   );
 }
 
+const tidy = (phone: string) => phone.replace(/^\+1(\d{3})(\d{3})(\d{4})$/, "($1) $2-$3");
+
+function Source({ shop }: { readonly shop: View["phones"][string] }) {
+  return shop.url ? <a href={shop.url} target="_blank" rel="noreferrer noopener">{shop.source}</a> : <>{shop.source}</>;
+}
+
+const STATES = { waiting: "waits for your OK", calling: "on the phone", done: "answered", failed: "no luck", skipped: "dropped" };
+
+/** Every shop it means to ask, before any call. Any of them can be dropped here. */
+function Shops({ view, act }: { readonly view: View; readonly act: Act }) {
+  const first = view.plans.filter((plan) => plan.kind === "quote" && !plan.id.endsWith("-again"));
+
+  if (!first.length || !first.some((plan) => plan.state === "waiting")) {
+    return null;
+  }
+
+  return (
+    <section className="wide">
+      <h2>Shops to ask</h2>
+      <ul className="shops">
+        {first.map((plan) => {
+          const shop = view.phones[plan.businessId];
+
+          return (
+            <li key={plan.id}>
+              <span>
+                <b>{view.names[plan.businessId]}</b>
+                {shop ? <> {tidy(shop.phone)}</> : null}
+                {shop?.source ? <small>Number from <Source shop={shop} /></small> : null}
+              </span>
+              <em>{STATES[plan.state]}</em>
+              {plan.state === "waiting" ? <Do quiet run={() => act("skip", { id: plan.id })}>Drop</Do> : null}
+            </li>
+          );
+        })}
+      </ul>
+    </section>
+  );
+}
+
 export function Hero({ view }: { readonly view: View }) {
   const top = cheapest(view);
   const saved = top?.total === undefined ? 0 : Math.min(...view.quotes.map((quote) => quote.first ?? Infinity)) - top.total;
@@ -70,7 +110,7 @@ function Next({ view, act }: { readonly view: View; readonly act: Act }) {
     );
   } else if (calling) {
     title = `Talking to ${name(calling.businessId)}`;
-    body = <p>{view.live ? "If it needs you, the question shows up on your call agent's Calls page." : "The next call waits for you."}</p>;
+    body = <p>{view.live ? "If it needs you, the question shows up on your call agent's Calls page." : "This call is pretend. The next one waits for your OK."}</p>;
   } else if (plan) {
     const shop = view.phones[plan.businessId];
     title = `${plan.kind === "bargain" ? "Call back" : "Call"} ${name(plan.businessId)}?`;
@@ -84,8 +124,8 @@ function Next({ view, act }: { readonly view: View; readonly act: Act }) {
               : "They're the cheapest so far, so it just asks nicely. It has no lower price to mention."}
         </p>
         <p>
-          <b>{shop?.phone}</b>
-          {shop?.source ? <> from {shop.source}</> : null}
+          <b>{shop ? tidy(shop.phone) : null}</b>
+          {shop?.source ? <> from <Source shop={shop} /></> : null}
         </p>
         <blockquote>{plan.opening}</blockquote>
         <details>
@@ -105,14 +145,14 @@ function Next({ view, act }: { readonly view: View; readonly act: Act }) {
     body = <p>That's your pick. Nothing is booked: calling back to say yes is yours to do.</p>;
   } else if (view.plans.length === 0) {
     title = "What are we haggling for?";
-    body = <p>Tell Haggle Bells what you need and which shops to ask. Each call shows up here for your OK.</p>;
+    body = <p>Tell Haggle Bells what you need. It finds the shops, and each call shows up here for your OK.</p>;
   } else {
     title = cheapest(view) ? "Your turn to pick" : "No usable quotes";
     body = <p>{cheapest(view) ? "Every call is done. Choose a quote below, or walk away." : "None of the calls ended with a full price."}</p>;
   }
 
   return (
-    <section aria-live="polite">
+    <section aria-live="polite" className="ask">
       <h2 id="ask-title">{title}</h2>
       {body}
       {troubled && !calling ? (
@@ -146,7 +186,7 @@ function Call({ view }: { readonly view: View }) {
   );
 }
 
-function Quote({ quote, most, done, picked, act }: { readonly quote: ViewQuote; readonly most: number; readonly done: boolean; readonly picked: boolean; readonly act: Act }) {
+function Quote({ quote, most, done, picked, live, act }: { readonly quote: ViewQuote; readonly most: number; readonly done: boolean; readonly picked: boolean; readonly live: boolean; readonly act: Act }) {
   const dropped = quote.first !== undefined && quote.total !== undefined && quote.first > quote.total;
 
   return (
@@ -154,6 +194,7 @@ function Quote({ quote, most, done, picked, act }: { readonly quote: ViewQuote; 
       <h3>{quote.name}</h3>
       <div className="price">
         <strong>{quote.total === undefined ? "No total" : dollars(quote.total)}</strong>
+        {live ? null : <span className="fake">made up</span>}
         {dropped ? <span>was {dollars(quote.first ?? 0)}</span> : null}
       </div>
       <div className="bar"><i style={{ width: `${Math.round(((quote.total ?? 0) / most) * 100)}%` }} /></div>
@@ -172,6 +213,7 @@ export function Board({ view, act }: { readonly view: View; readonly act: Act })
 
   return (
     <>
+      <Shops view={view} act={act} />
       <Next view={view} act={act} />
       <Call view={view} />
       <section className="wide">
@@ -179,7 +221,7 @@ export function Board({ view, act }: { readonly view: View; readonly act: Act })
         <div id="quotes">
           {view.quotes.length ? null : <p>Quotes appear after the first call.</p>}
           {view.quotes.map((quote) => (
-            <Quote key={quote.businessId} quote={quote} most={most} done={done} picked={view.choice === quote.businessId} act={act} />
+            <Quote key={quote.businessId} quote={quote} most={most} done={done} picked={view.choice === quote.businessId} live={view.live} act={act} />
           ))}
         </div>
       </section>

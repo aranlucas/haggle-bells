@@ -4,7 +4,7 @@ A tacky personal agent that phones businesses for quotes, checks the fine print 
 
 ## How it works
 
-1. You tell the agent in chat what you need, what the price must include and which shops to ask. It puts one call per shop on the board.
+1. You tell the agent in chat what you need. It searches the web for local shops, reads each shop's own page for its number, and puts one call per shop on the board. Code refuses any number that came from neither the search nor you.
 2. Nothing is dialled until you press the button on that exact call. The model has no tool that can place, approve or change a call.
 3. Code reads each quote: a total counts only if someone at the business said it out loud, unexplained fees are flagged, and quotes that skip part of the work are not comparable.
 4. It proposes one callback each. The only outside price it may mention is a real, comparable, recent quote.
@@ -23,9 +23,10 @@ Built with [eve](https://eve.dev) for the agent and Next.js for the screen. Node
 | `HAGGLE_GATEWAY` | The call agent's address. Without it, the shops' answers are made up and nothing is dialled. |
 | `HAGGLE_CALLER` | Your full name, said on every call. Needed for real calls. |
 | `HAGGLE_CALLBACK` | Optional: the number shops can reach you at, said on every call. Without it, that is the line your call agent dials from. |
+| `HAGGLE_AREA` | Optional: the city to look for shops in, such as `Seattle, WA`. Without it, the agent asks. |
 | `HAGGLE_DATA` | Where quotes, the sign-in and the owner key are kept. Default `.data`. |
 | `HAGGLE_PRIVATE_ADDRESS` | Set to `yes` where the host itself signs people in, such as a private Sprite. Then anyone it lets through is the owner, and no owner link is needed. The app keeps checking that strangers still get a sign-in page, and locks itself if they don't. |
-| `ZEROROUTER_API_KEY` | Key for the chat model. |
+| `ZEROROUTER_API_KEY` | Key for the chat model and the web search. |
 | `HAGGLE_MODEL_URL` | Optional: another OpenAI-compatible address for the chat model, such as a Sprites connector that adds the key itself. |
 
 On a Sprite, run `./sprite-start.sh` as the service on port 8080. It clears an agent left over from a killed run first.
@@ -34,7 +35,7 @@ Without that, open `HAGGLE_URL/eve/v1/board/owner?key=...` once with the key fro
 
 ## Where things are
 
-- `agent/`: the eve agent, its two tools and the board's routes
+- `agent/`: the eve agent, its three tools and the board's routes
 - `app/`: the Next.js screen
 - `src/`: the rules, in plain TypeScript with no framework: what may be said, how a quote is read, who is called next
 - `test/agent.test.ts`: runs the built agent against a stand-in model, call agent and sign-in service

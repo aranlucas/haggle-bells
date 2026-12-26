@@ -30,6 +30,8 @@ export interface Business {
   line: "business_main" | "mobile" | "unknown";
   /** Where the number came from, shown to the owner before they approve a call. */
   source?: string;
+  /** The page it was found on, if it was found on the web. */
+  url?: string;
 }
 
 export interface Line { speaker: "agent" | "business"; text: string }

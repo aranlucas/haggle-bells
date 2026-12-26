@@ -11,7 +11,7 @@ export interface View {
   live: boolean;
   linked: boolean;
   names: Record<string, string>;
-  phones: Record<string, { phone: string; source?: string }>;
+  phones: Record<string, { phone: string; source?: string; url?: string }>;
   plans: Pick<CallPlan, "id" | "businessId" | "kind" | "state" | "opening" | "task" | "note" | "leverage">[];
   /** Failed calls the owner may try once more. */
   retry: string[];
@@ -34,7 +34,7 @@ export function viewOf(haggle: Haggle, status: { live: boolean; linked: boolean 
     title: job.title,
     ...status,
     names,
-    phones: Object.fromEntries(businesses.map(({ id, phone, source }) => [id, { phone, ...(source ? { source } : {}) }])),
+    phones: Object.fromEntries(businesses.map(({ id, phone, source, url }) => [id, { phone, ...(source ? { source } : {}), ...(url ? { url } : {}) }])),
     plans: plans.map(({ id, businessId, kind, state, opening, task, note, leverage }) => ({
       id, businessId, kind, state, opening, task, ...(note ? { note } : {}), ...(leverage ? { leverage } : {}),
     })),
