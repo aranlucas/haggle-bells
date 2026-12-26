@@ -304,6 +304,8 @@ test("one press places exactly the call on screen", async () => {
   assert.match(plan.task, /You can reach Lucas at 206-555-0199/);
   assert.equal((await press("approve", plan, { origin: "https://evil.example" })).status, 403);
   assert.equal((await press("approve", { ...plan, task: "changed" })).status, 409);
+  assert.equal((await press("approve", { ...plan, permissions: { allow: ["Book"] } })).status, 409);
+  assert.equal((await press("approve", { ...plan, brief: undefined })).status, 409);
   assert.equal(world.dialled.length, 0);
   assert.equal((await press("approve", plan)).status, 200);
   const done = await until("the call to end", async () => {
@@ -315,6 +317,9 @@ test("one press places exactly the call on screen", async () => {
   assert.equal(world.dialled.length, 1);
   assert.equal(world.dialled[0]?.["phone_number"], "+12065550111");
   assert.equal(world.dialled[0]?.["expected_line"], LINE);
+  assert.deepEqual(world.dialled[0]?.["brief"], plan.brief);
+  assert.deepEqual(world.dialled[0]?.["permissions"], plan.permissions);
+  assert.doesNotMatch(JSON.stringify(world.dialled), /712|Arango/);
   assert.equal(world.refreshes, 1);
   assert.equal((await press("approve", plan)).status, 409);
   assert.doesNotMatch(JSON.stringify(done), /access-|refresh-/);

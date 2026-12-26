@@ -14,6 +14,10 @@ A tacky personal agent that phones businesses for quotes, checks the fine print 
 
 It goes straight to the question. If anyone asks, it says it is an AI assistant calling for you, and it never claims to be a person or to be you: a call where it dodges that question is set aside. Before it hangs up it says who the call was for and gives your number. It calls only the main line a business publishes, and never puts your price limit into a call.
 
+Approving the call authorizes one dial. A change of scope or substitute needs your explicit approval each time on the call agent’s Calls page. Without it the caller must decline. A denial always wins, even over a live approval. Booking, paying and accepting terms remain off limits.
+
+DIGITS receives the brief and permissions automatically. The full instructions also travel in `task` for gateways that ignore unfamiliar fields. If a gateway rejects the request, the app reports the failure and never retries automatically.
+
 ## Run
 
 Built with [eve](https://eve.dev) for the agent and Next.js for the screen. Node 24 or newer. `npm ci`, then `npm run check` for types and tests, `npm run build` and `npm start`. The app serves the web search MCP server itself at `/api/mcp`.
@@ -22,7 +26,7 @@ Built with [eve](https://eve.dev) for the agent and Next.js for the screen. Node
 | --- | --- |
 | `HAGGLE_URL` | This agent's own public address. Needed for sign-in and for button presses. |
 | `HAGGLE_GATEWAY` | The call agent's address. Without it, the shops' answers are made up and nothing is dialled. |
-| `HAGGLE_CALLER` | Your full name, said on every call. Needed for real calls. |
+| `HAGGLE_CALLER` | Your name. Calls use only the first name. Needed for real calls. |
 | `HAGGLE_CALLBACK` | Optional: the number shops can reach you at, said on every call. Without it, that is the line your call agent dials from. |
 | `HAGGLE_AREA` | Optional: the city to look for shops in, such as `Seattle, WA`. Without it, the agent asks once and remembers. |
 | `HAGGLE_DATA` | Where quotes, the sign-in and the owner key are kept. Default `.data`. |

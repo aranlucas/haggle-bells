@@ -1,3 +1,4 @@
+import { callFields, type CallFields } from "./brief.ts";
 import { auditCall, type Slip } from "./audit.ts";
 import { firstName, planBargain, planQuote } from "./plan.ts";
 import { comparable, readQuote } from "./quote.ts";
@@ -49,14 +50,15 @@ export class Haggle {
   }
 
   /** What the owner saw on screen comes back with the approval, so a changed plan is never dialled. */
-  async approve(planId: string, seen: { opening: string; task: string }): Promise<void> {
+  async approve(planId: string, seen: CallFields & { opening: string; task: string }): Promise<void> {
     const plan = this.plan(planId);
 
     if (plan.state !== "waiting") {
       throw new NotAllowed("That call is not waiting for approval.");
     }
 
-    if (seen.opening !== plan.opening || seen.task !== plan.task) {
+    const sameFields = JSON.stringify(callFields.parse(seen)) === JSON.stringify(callFields.parse(plan));
+    if (seen.opening !== plan.opening || seen.task !== plan.task || !sameFields) {
       throw new NotAllowed("The plan changed since it was shown. Look at it again.");
     }
 
