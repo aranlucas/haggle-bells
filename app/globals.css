@@ -44,7 +44,7 @@ a:focus-visible{outline:4px solid #1456d8;outline-offset:3px}
 .bar i{display:block;height:100%;background:var(--pine)}
 .quote ul{margin:6px 0 10px;padding-left:20px}
 .picked{outline:5px solid var(--gold)}
-@media(min-width:860px){main{grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:start}.wide{grid-column:1/-1}.ask{position:sticky;top:16px}#quotes{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(min-width:860px){main{grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:start}.wide{grid-column:1/-1}.side{align-self:stretch}.ask{position:sticky;top:16px}#quotes{grid-template-columns:repeat(3,minmax(0,1fr))}}
 .pinboard{background:#c98f54 radial-gradient(circle at 30% 40%,#a86f38 0 1.5px,transparent 2px) 0 0/17px 19px;background-image:radial-gradient(circle at 30% 40%,#a86f38 0 1.5px,transparent 2px),radial-gradient(circle at 70% 60%,#e0ad74 0 1.5px,transparent 2px);background-size:17px 19px,23px 13px;outline:0;border:12px solid var(--deep);padding:30px 22px 24px;position:relative}
 .pinboard h2{color:var(--deep);font-size:28px}
 .pinboard>p{display:inline-block;background:var(--cream);border-radius:10px;padding:4px 12px;margin-bottom:18px}

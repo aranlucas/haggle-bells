@@ -221,7 +221,7 @@ export function Board({ view, act }: { readonly view: View; readonly act: Act })
   return (
     <>
       <Shops view={view} act={act} />
-      <Next view={view} act={act} />
+      <div className="side"><Next view={view} act={act} /></div>
       <Call view={view} />
       <Pinboard posts={view.posts ?? []} live={view.live} {...(view.boardUrl ? { boardUrl: view.boardUrl } : {})} />
       <section className="wide">

@@ -79,7 +79,8 @@ function postFor(state: State, plan: CallPlan, record: CallRecord): Post {
     points: [
       ...(mentioned ? [`I told them about a real ${dollars(used)} quote from another shop.`] : []),
       ...(quote.proof ? [`They said: "${quote.proof}"`] : []),
-      ...quote.problems.map((problem) => problem.text),
+      // With no total there is nothing yet for the rest of the fine print to be about.
+      ...(quote.total === undefined ? quote.problems.filter((problem) => problem.code === "no_total") : quote.problems).map((problem) => problem.text),
     ],
   };
 }

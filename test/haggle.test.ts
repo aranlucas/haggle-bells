@@ -317,3 +317,12 @@ test("callers report only what happened on their call", async () => {
     assert.equal(checked(bad, record), undefined, bad);
   }
 });
+
+test("a call that never reached a price gets a short post", async () => {
+  const quiet = { call: async () => result({ total_price: "they would not say" }, "You'd have to ask the service desk.") };
+  const haggle = new Haggle(Haggle.create(practiceJob, [suds]), quiet);
+  await haggle.approve(haggle.state.plans[0]!.id, haggle.state.plans[0]!);
+  const [post] = postsFor(haggle.state);
+  assert.equal(post?.headline, "No firm price yet");
+  assert.equal(post.points.length, 1);
+});
