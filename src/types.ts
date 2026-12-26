@@ -1,0 +1,73 @@
+import type { Cents } from "./money.ts";
+
+/** One thing the price has to include, e.g. { key: "haul_away", label: "hauling away the old one" }. */
+export interface ScopeItem { key: string; label: string }
+
+export interface Job {
+  /** Unique per haggle. It keeps a new job from being mistaken for a repeat of an old call. */
+  id: string;
+  title: string;
+  /** What the assistant asks for, in words a business would understand. */
+  request: string;
+  scope: ScopeItem[];
+  /** The first name the assistant may give. */
+  caller: string;
+  /** Private: the most the owner would pay. It must never reach a call. */
+  ceiling?: Cents;
+}
+
+export interface Business {
+  id: string;
+  name: string;
+  phone: string;
+  /** Only a number known to be a business landline may be called by an AI voice. */
+  line: "business_landline" | "mobile" | "unknown";
+}
+
+export interface Line { speaker: "agent" | "business"; text: string }
+
+export interface Fee { label: string; cents: Cents }
+
+export interface Problem { code: string; text: string; ask?: string }
+
+export interface Quote {
+  businessId: string;
+  callId: string;
+  total?: Cents;
+  base?: Cents;
+  fees: Fee[];
+  includes: Record<string, "yes" | "no" | "unknown">;
+  problems: Problem[];
+  /** The business's own words that back the total. */
+  proof?: string;
+  heardAt: string;
+}
+
+/** The only outside price the assistant may mention, and the exact words for it. */
+export interface Leverage { cents: Cents; fromBusinessId: string; claim: string }
+
+export interface CallPlan {
+  id: string;
+  businessId: string;
+  kind: "quote" | "bargain";
+  opening: string;
+  task: string;
+  /** Extra questions carried over from the first quote's gaps. */
+  asks: string[];
+  leverage?: Leverage;
+  /** Amounts the assistant may say aloud before the business says any. */
+  mayMention: Cents[];
+  state: "waiting" | "calling" | "done" | "skipped" | "failed";
+  note?: string;
+}
+
+export interface CallResult {
+  callId: string;
+  reached: boolean;
+  findings: Record<string, string>;
+  lines: Line[];
+}
+
+export interface Caller {
+  call(plan: CallPlan, business: Business, onLine?: (line: Line) => void): Promise<CallResult>;
+}
