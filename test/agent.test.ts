@@ -7,6 +7,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { after, before, test } from "node:test";
 import { Client } from "eve/client";
+import { startSearchServer, type RunningSearchServer } from "../mcp/search.ts";
 import type { View } from "../src/view.ts";
 
 const root = path.resolve(import.meta.dirname, "..");
@@ -31,8 +32,21 @@ const world = {
   refreshes: 0,
   searched: [] as string[],
   seen: [] as { tools: string[]; prompt: string }[],
+  searches: [] as { query: string; max_results?: number }[],
   answer(url: string, body: string, bearer: string | undefined): unknown {
     switch (url) {
+      case "/v1/search": {
+        const search = JSON.parse(body) as { query: string; max_results?: number };
+        this.searches.push(search);
+
+        return {
+          query: search.query,
+          results: [
+            { title: "Seattle Brake Co.", url: "https://seattle-brake.example/contact", content: "Brake pads and service. Main line: (206) 555-0123." },
+            { title: "Rainier Auto Care", url: "https://rainier-auto.example", content: "Call +1 206 555 0144 for quotes." },
+          ],
+        };
+      }
       case "/model":
         this.seen.push(JSON.parse(body) as { tools: string[]; prompt: string });
 
@@ -79,6 +93,7 @@ const world = {
 
 let directory: string;
 let server: Server;
+let search: RunningSearchServer;
 let agent: ChildProcess;
 let base: string;
 let key: string;
@@ -107,6 +122,7 @@ async function start(): Promise<void> {
       ...process.env,
       FAKE_WORLD: `http://127.0.0.1:${(server.address() as AddressInfo).port}`,
       HAGGLE_URL: SELF, HAGGLE_GATEWAY: GATEWAY, HAGGLE_CALLER: "Lucas Arango", HAGGLE_AREA: "Seattle, WA", HAGGLE_DATA: path.join(directory, "data"), HAGGLE_PRIVATE_ADDRESS: "yes",
+      HAGGLE_SEARCH_MCP_URL: search.url,
     },
     detached: true,
   });
@@ -152,14 +168,12 @@ async function say(calls: { name: string; input: object }[], words = ""): Promis
 before(async () => {
   directory = await mkdtemp(path.join(tmpdir(), "haggle-"));
 
-  for (const name of ["agent", "src", "package.json", "tsconfig.json"]) {
+  for (const name of ["agent", "mcp", "src", "package.json", "tsconfig.json"]) {
     await cp(path.join(root, name), path.join(directory, name), { recursive: true });
   }
 
   await cp(path.join(root, "test/fakes/external.ts"), path.join(directory, "agent/lib/external.ts"));
   await symlink(path.join(root, "node_modules"), path.join(directory, "node_modules"));
-  const built = spawnSync(path.join(directory, "node_modules/.bin/eve"), ["build"], { cwd: directory, encoding: "utf8" });
-  assert.equal(built.status, 0, built.stdout + built.stderr);
   server = createServer((request, response) => {
     let body = "";
     request.on("data", (chunk: Buffer) => (body += chunk));
@@ -177,11 +191,23 @@ before(async () => {
     });
   });
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  search = await startSearchServer({
+    host: "127.0.0.1",
+    port: 0,
+    env: { ...process.env, HAGGLE_SEARCH_URL: `http://127.0.0.1:${(server.address() as AddressInfo).port}/v1/search` },
+  });
+  const built = spawnSync(path.join(directory, "node_modules/.bin/eve"), ["build"], {
+    cwd: directory,
+    encoding: "utf8",
+    env: { ...process.env, HAGGLE_SEARCH_MCP_URL: search.url },
+  });
+  assert.equal(built.status, 0, built.stdout + built.stderr);
   await start();
 });
 
 after(async () => {
   await stop();
+  await search.close();
   server.closeAllConnections();
   server.close();
   await rm(directory, { recursive: true, force: true });
@@ -239,9 +265,21 @@ test("chat fills the board but has no way to place a call", async () => {
   assert.deepEqual(board.plans.map((plan) => plan.state), ["waiting", "waiting"]);
   assert.match(board.plans[0]?.opening ?? "", /AI assistant calling for Lucas Arango/);
   assert.match(board.plans[0]?.task ?? "", /You can reach Lucas Arango at .*0199/);
-  assert.deepEqual([...new Set(world.seen.flatMap((call) => call.tools))].sort(), ["find_shops", "plan_haggle", "read_board"]);
+  assert.deepEqual([...new Set(world.seen.flatMap((call) => call.tools))].sort(), ["eve__search", "eve__tool", "find_shops", "plan_haggle", "read_board"]);
   await say([{ name: "approve", input: { id: board.plans[0]?.id } }]).catch(() => undefined);
   assert.equal(world.dialled.length, 0);
+});
+
+test("chat can search the web through the MCP connection", async () => {
+  world.searches.length = 0;
+  const reply = await say([
+    { name: "eve__search", input: { query: "web-search__" } },
+    { name: "eve__tool", input: { name: "web-search__web_search", input: { query: "brake pads Seattle main line", max_results: 2 } } },
+  ]);
+  assert.deepEqual(world.searches, [{ query: "brake pads Seattle main line", max_results: 2 }], reply);
+  assert.match(reply, /Seattle Brake Co\./);
+  assert.match(reply, /206\) 555-0123/);
+  assert.match(reply, /Rainier Auto Care/);
 });
 
 test("the owner's limit stays off the board and out of the call", async () => {

@@ -15,7 +15,7 @@ It says it is an AI and is taking notes, calls only the main line a business pub
 
 ## Run
 
-Built with [eve](https://eve.dev) for the agent and Next.js for the screen. Node 24 or newer. `npm ci`, then `npm run check` for types and tests, `npm run build` and `npm start`.
+Built with [eve](https://eve.dev) for the agent and Next.js for the screen. Node 24 or newer. `npm ci`, then `npm run check` for types and tests, `npm run build` and `npm start`. `npm start` and the Sprite's `sprite-start.sh` start the loopback web search MCP server beside Next.
 
 | Setting | Meaning |
 | --- | --- |
@@ -26,8 +26,11 @@ Built with [eve](https://eve.dev) for the agent and Next.js for the screen. Node
 | `HAGGLE_AREA` | Optional: the city to look for shops in, such as `Seattle, WA`. Without it, the agent asks. |
 | `HAGGLE_DATA` | Where quotes, the sign-in and the owner key are kept. Default `.data`. |
 | `HAGGLE_PRIVATE_ADDRESS` | Set to `yes` where the host itself signs people in, such as a private Sprite. Then anyone it lets through is the owner, and no owner link is needed. The app keeps checking that strangers still get a sign-in page, and locks itself if they don't. |
-| `ZEROROUTER_API_KEY` | Key for the chat model and the web search. |
-| `HAGGLE_MODEL_URL` | Optional: another OpenAI-compatible address for the chat model, such as a Sprites connector that adds the key itself. |
+| `ZEROROUTER_API_KEY` | Key for the chat model, and for web search when no gateway or `HAGGLE_MODEL_URL` is set. |
+| `HAGGLE_MODEL_URL` | Optional: another OpenAI-compatible address for the chat model, such as a Sprites connector that adds the key itself. Web search also goes through this gateway when set. |
+| `HAGGLE_SEARCH_URL` | Optional: full URL of the ZeroRouter search endpoint, defaulting to the gateway or `ZEROROUTER_ROOT` `/v1/search`. |
+| `HAGGLE_SEARCH_MCP_URL` | Optional: MCP endpoint for web search, default `http://127.0.0.1:8766/mcp`. |
+| `HAGGLE_SEARCH_MCP_PORT` | Optional: loopback port for the web search MCP server, default `8766`. |
 
 On a Sprite, run `./sprite-start.sh` as the service on port 8080. It clears an agent left over from a killed run first.
 
@@ -35,10 +38,12 @@ Without that, open `HAGGLE_URL/eve/v1/board/owner?key=...` once with the key fro
 
 ## Where things are
 
-- `agent/`: the eve agent, its three tools and the board's routes
+- `agent/`: the eve agent, its three tools, its web search MCP connection and the board's routes
+- `mcp/search.ts`: the loopback web search MCP server, backed by ZeroRouter `POST /v1/search`
 - `app/`: the Next.js screen
 - `src/`: the rules, in plain TypeScript with no framework: what may be said, how a quote is read, who is called next
 - `test/agent.test.ts`: runs the built agent against a stand-in model, call agent and sign-in service
+- `test/mcp.test.ts`: calls the web search MCP server's `web_search` tool against a stand-in search service
 
 ## What is older work
 

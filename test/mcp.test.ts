@@ -1,0 +1,159 @@
+import assert from "node:assert/strict";
+import { createServer, type Server } from "node:http";
+import type { AddressInfo } from "node:net";
+import { after, before, test } from "node:test";
+import { Client } from "@modelcontextprotocol/sdk/client/index.js";
+import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
+import { startSearchServer, type RunningSearchServer } from "../mcp/search.ts";
+
+interface SeenRequest {
+  url: string;
+  auth: string | undefined;
+  body: { query: string; max_results?: number };
+}
+
+interface ToolResult {
+  content?: { type: string; text?: string }[];
+  isError?: boolean;
+}
+
+const seen: SeenRequest[] = [];
+let upstream: Server;
+let upstreamUrl = "";
+
+async function open(env: Readonly<Record<string, string | undefined>>): Promise<{
+  client: Client;
+  running: RunningSearchServer;
+  close: () => Promise<void>;
+}> {
+  const running = await startSearchServer({ env, host: "127.0.0.1", port: 0 });
+  const client = new Client({ name: "mcp-test", version: "1.0.0" });
+
+  await client.connect(new StreamableHTTPClientTransport(new URL(running.url)));
+
+  return {
+    client,
+    running,
+    close: async () => {
+      await client.close();
+      await running.close();
+    },
+  };
+}
+
+function text(result: unknown): string {
+  const answer = result as ToolResult;
+
+  return (answer.content ?? [])
+    .filter((part) => part.type === "text")
+    .map((part) => part.text ?? "")
+    .join("\n");
+}
+
+before(async () => {
+  upstream = createServer((request, response) => {
+    let body = "";
+    request.on("data", (chunk: Buffer) => (body += chunk.toString()));
+    request.on("end", () => {
+      const parsed = JSON.parse(body) as { query: string; max_results?: number };
+      seen.push({ url: request.url ?? "", auth: request.headers.authorization, body: parsed });
+      response.setHeader("content-type", "application/json");
+
+      if (parsed.query === "fail") {
+        response.writeHead(503).end(JSON.stringify({ error: "down" }));
+
+        return;
+      }
+
+      const results =
+        parsed.query === "none"
+          ? []
+          : Array.from({ length: 12 }, (_, index) => ({
+              title: `Shop ${index + 1}`,
+              url: `https://shop${index + 1}.example`,
+              content: `  Brake   pads ${index + 1}\n call +1 206 555 010${index + 1} `,
+            }));
+
+      response.writeHead(200).end(JSON.stringify({ query: parsed.query, results }));
+    });
+  });
+
+  await new Promise<void>((resolve) => upstream.listen(0, "127.0.0.1", resolve));
+  upstreamUrl = `http://127.0.0.1:${(upstream.address() as AddressInfo).port}`;
+});
+
+after(async () => {
+  await new Promise<void>((resolve) => {
+    upstream.close(() => resolve());
+    upstream.closeAllConnections();
+  });
+});
+
+test("the MCP server publishes web_search and sends the gateway request", async () => {
+  const server = await open({ HAGGLE_MODEL_URL: upstreamUrl });
+
+  try {
+    const listed = await server.client.listTools();
+    assert.deepEqual(listed.tools.map((tool) => tool.name), ["web_search"]);
+    seen.length = 0;
+    const result = await server.client.callTool({
+      name: "web_search",
+      arguments: { query: "brake pads Seattle", max_results: 2 },
+    });
+    assert.equal((result as ToolResult).isError ?? false, false);
+    assert.equal(
+      text(result),
+      "1. Shop 1\nhttps://shop1.example\nBrake pads 1 call +1 206 555 0101\n\n" +
+        "2. Shop 2\nhttps://shop2.example\nBrake pads 2 call +1 206 555 0102",
+    );
+    assert.deepEqual(seen, [{ url: "/v1/search", auth: undefined, body: { query: "brake pads Seattle", max_results: 2 } }]);
+  } finally {
+    await server.close();
+  }
+});
+
+test("without a gateway the server calls ZeroRouter with its API key", async () => {
+  const server = await open({ ZEROROUTER_ROOT: upstreamUrl, ZEROROUTER_API_KEY: "test-key" });
+
+  try {
+    seen.length = 0;
+    const result = await server.client.callTool({ name: "web_search", arguments: { query: "shops" } });
+    assert.equal((result as ToolResult).isError ?? false, false);
+    assert.equal(seen[0]?.url, "/v1/search");
+    assert.equal(seen[0]?.auth, "Bearer test-key");
+    // Four results would be 5 with the default max_results; twelve were available.
+    assert.equal(text(result).split("\n\n").length, 5);
+  } finally {
+    await server.close();
+  }
+});
+
+test("max_results is clamped and empty results are explained", async () => {
+  const server = await open({ HAGGLE_MODEL_URL: upstreamUrl });
+
+  try {
+    const many = await server.client.callTool({
+      name: "web_search",
+      arguments: { query: "shops", max_results: 50 },
+    });
+    assert.equal(text(many).split("\n\n").length, 10);
+
+    const none = await server.client.callTool({ name: "web_search", arguments: { query: "none" } });
+    assert.equal(text(none), "No web results found.");
+  } finally {
+    await server.close();
+  }
+});
+
+test("a failed search is a tool error without the upstream address or key", async () => {
+  const server = await open({ HAGGLE_SEARCH_URL: `${upstreamUrl}/v1/search`, ZEROROUTER_API_KEY: "do-not-leak" });
+
+  try {
+    const result = await server.client.callTool({ name: "web_search", arguments: { query: "fail" } });
+    assert.equal((result as ToolResult).isError, true);
+    assert.match(text(result), /^Web search failed: the search service answered 503$/);
+    assert.doesNotMatch(text(result), /do-not-leak|127\.0\.0\.1|v1\/search/);
+  } finally {
+    await server.close();
+  }
+});
