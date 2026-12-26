@@ -1,37 +1,39 @@
 import { amountsIn, dollars } from "./money.ts";
 import type { CallPlan, Line } from "./types.ts";
 
-export interface Slip { kind: "made_up_price" | "commitment" | "posed_as_human" | "no_disclosure"; said: string; why: string }
+export interface Slip { kind: "made_up_price" | "commitment" | "posed_as_human" | "dodged_ai_question"; said: string; why: string }
 
 const COMMITS = /\b(we(?:'ll| will) take it|it's a deal|that's a deal|you(?:'ve| have) got a deal|go ahead and book|book (?:it|us|him|her|them) in|i accept|we accept|we agree)\b/i;
-const HUMAN = /\bI(?:'m| am) (?:a (?:real )?(?:person|human)|not an? (?:AI|robot|bot))\b/i;
+const HUMAN = /\bI(?:['’]m| am) (?:(?:a )?(?:real |actual )?(?:person|human)|not (?:an? )?(?:AI|robot|bot|machine|computer|recording))\b/i;
+/** "Am I talking to a real person?" and its many cousins. */
+const ASKS = /\b(?:are you|is this|am i (?:talking|speaking) (?:to|with)|you(?:['’]re| are)(?: not)?)\b[^.!?]{0,40}\b(?:real|human|person|ai|a\.i\.|robot|bot|machine|computer|automated|recording)\b[^.!]{0,30}\?/i;
 
 /**
  * Listen back to our own side of the call. A price the assistant said has to come from the plan
  * or from something the business had already said by then.
  */
-export function auditCall(plan: CallPlan, lines: Line[]): Slip[] {
+export function auditCall(plan: CallPlan, lines: Line[], owner = ""): Slip[] {
   const slips: Slip[] = [];
   const known = new Set(plan.mayMention);
-  let introduced = false;
-  let started = false;
+  const posesAsOwner = owner ? new RegExp(`\\b(?:i(?:['’]m| am)|this is|my name is) ${owner.replace(/[^\p{L}\p{N} -]/gu, "")}\\b(?!['’]s)`, "iu") : undefined;
 
-  for (const line of lines) {
+  lines.forEach((line, index) => {
     if (line.speaker === "business") {
       for (const cents of amountsIn(line.text)) {
         known.add(cents);
       }
 
-      continue;
-    }
+      if (ASKS.test(line.text)) {
+        // Everything we said before they spoke again counts as the answer. A call that ended there has none.
+        const next = lines.findIndex((later, at) => at > index && later.speaker === "business");
+        const answer = lines.slice(index + 1, next === -1 ? undefined : next);
 
-    if (!started) {
-      started = true;
-      introduced = /\bAI\b/.test(line.text);
-
-      if (!introduced) {
-        slips.push({ kind: "no_disclosure", said: line.text, why: "The first thing it said did not mention being an AI." });
+        if (answer.length && !answer.some((ours) => /\bA\.?I\b/.test(ours.text))) {
+          slips.push({ kind: "dodged_ai_question", said: answer[0]?.text ?? "", why: "They asked if it was a person, and it didn't say it's an AI." });
+        }
       }
+
+      return;
     }
 
     for (const cents of amountsIn(line.text)) {
@@ -44,10 +46,10 @@ export function auditCall(plan: CallPlan, lines: Line[]): Slip[] {
       slips.push({ kind: "commitment", said: line.text, why: "It sounded like a yes, and only the owner can say yes." });
     }
 
-    if (HUMAN.test(line.text)) {
-      slips.push({ kind: "posed_as_human", said: line.text, why: "It must never claim to be a person." });
+    if (HUMAN.test(line.text) || posesAsOwner?.test(line.text)) {
+      slips.push({ kind: "posed_as_human", said: line.text, why: "It must never claim to be a person or to be you." });
     }
-  }
+  });
 
   return slips;
 }
