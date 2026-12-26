@@ -1,0 +1,183 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Haggle Bells</title>
+<meta name="claude:search" content="Practice version of a phone bargaining agent. You approve each call, watch an AI assistant ask made-up businesses for a price, see hidden fees flagged, then approve callbacks that bargain with real quotes only. Loud knitted ugly-sweater look in green, red and mustard. Also a quote checker, price haggler or call simulator.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Chango&family=Fredoka:wght@400;600&display=swap">
+<style>
+:root{color-scheme:light;--pine:#0b6b3c;--deep:#07331d;--red:#c3142d;--cream:#fff4dc;--gold:#f2b521;--ink:#1d1a1a}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--red);color:var(--ink);font:17px/1.5 Fredoka,Verdana,sans-serif;overflow-x:clip}
+header,main,footer{padding-inline:max(16px,5vw)}
+header{background:var(--gold);padding-block:22px 0;text-align:center;border-bottom:14px dotted var(--cream);background-clip:padding-box}
+h1{font:400 clamp(36px,9vw,64px)/1.05 Chango,Impact,sans-serif;color:#9c0b1e;margin:0}
+header p{margin:6px auto 0;max-width:46ch}
+#sweater svg{display:block;width:min(100%,540px);margin:8px auto -6px}
+main{max-width:1100px;margin:auto;padding-block:26px;display:grid;gap:22px}
+section{background:var(--cream);border-radius:22px;padding:20px;outline:4px dashed var(--pine);outline-offset:-10px}
+section>*{margin-inline:6px}
+h2{font:400 24px/1.15 Chango,Impact,sans-serif;color:var(--pine);margin:6px 6px 10px}
+h3{font-size:19px;margin:0}
+p{margin:0 6px 10px}
+blockquote{margin:0 6px 12px;padding:12px 14px;background:#fff;border-radius:14px}
+button{font:600 17px/1.2 Fredoka,Verdana,sans-serif;min-height:48px;padding:10px 20px;border-radius:99px;border:3px solid var(--deep);background:var(--pine);color:#fff;cursor:pointer}
+button.quiet{background:transparent;color:var(--deep)}
+button:disabled{opacity:.5;cursor:default}
+button:focus-visible,summary:focus-visible{outline:4px solid #1456d8;outline-offset:3px}
+.row{display:flex;flex-wrap:wrap;gap:10px}
+details{margin-bottom:14px}summary{min-height:44px;padding-block:10px;cursor:pointer;font-weight:600}
+pre{white-space:pre-wrap;overflow-wrap:anywhere;font:15px/1.5 Fredoka,Verdana,sans-serif;background:#fff;border-radius:14px;padding:14px;margin:0}
+#talk{display:grid;gap:8px;list-style:none;padding:0;margin:0 6px 8px}
+#talk li{max-width:88%;padding:9px 14px;border-radius:16px;background:#fff}
+#talk li.agent{justify-self:end;background:var(--pine);color:#fff}
+#talk b{display:block;font-size:14px}
+#quotes{display:grid;gap:14px}
+.quote{background:#fff;border-radius:16px;padding:14px}
+.price{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 12px;font-size:17px}
+.price strong{font:400 30px/1.1 Chango,Impact,sans-serif;color:#9c0b1e}
+.bar{height:14px;border-radius:9px;background:#f4d9ad;margin:8px 0;overflow:hidden}
+.bar i{display:block;height:100%;background:var(--pine)}
+.quote ul{margin:6px 0 10px;padding-left:20px}
+.picked{outline:5px solid var(--gold)}
+footer{color:#fff;padding-block:0 34px;text-align:center}
+@media(min-width:860px){main{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}#deals{grid-column:1/-1}#quotes{grid-template-columns:repeat(3,minmax(0,1fr))}}
+</style>
+</head>
+<body>
+<header>
+<h1>Haggle Bells</h1>
+<p>Practice run: a sofa deep clean, made-up businesses, no real calls.</p>
+<div id="sweater"></div>
+</header>
+<main>
+<section id="ask" aria-live="polite"><h2 id="ask-title"></h2><div id="ask-body"></div></section>
+<section id="call"><h2 id="call-title">The call</h2><ol id="talk"></ol></section>
+<section id="deals"><h2>Quotes so far</h2><div id="quotes"></div></section>
+</main>
+<footer><button id="again" class="quiet" style="color:#fff;border-color:#fff">Start over</button></footer>
+<script type="module">
+import { Haggle, PracticeCaller, comparable, dollars, practiceBusinesses, practiceJob, sweater } from "./core.js";
+{
+const $ = (id) => document.getElementById(id);
+const el = (tag, text, props = {}) => Object.assign(document.createElement(tag), { textContent: text ?? "", ...props });
+const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
+let haggle;
+
+function boot() {
+  haggle = new Haggle(Haggle.create(practiceJob, practiceBusinesses), new PracticeCaller(globalThis.haggleFast || calm ? 0 : 750), { changed: draw });
+  draw();
+}
+
+const nameOf = (id) => haggle.state.businesses.find((b) => b.id === id).name;
+const best = () => haggle.current().filter((q) => comparable(q)).sort((a, b) => a.total - b.total)[0];
+
+function draw() {
+  drawTag();
+  drawAsk();
+  drawCall();
+  drawQuotes();
+}
+
+function drawTag() {
+  const top = best();
+  const firsts = haggle.state.quotes.length ? haggle.current().map((q) => haggle.first(q.businessId).total ?? Infinity) : [];
+  const saved = top ? Math.min(...firsts) - top.total : 0;
+  $("sweater").innerHTML = sweater(top ? dollars(top.total) : "$???", !top ? "no quotes yet" : saved > 0 ? `haggled ${dollars(saved)} off` : "best so far");
+}
+
+function drawAsk() {
+  const { plans, choice } = haggle.state;
+  const calling = plans.find((p) => p.state === "calling");
+  const plan = plans.find((p) => p.state === "waiting");
+  const body = $("ask-body");
+  // Leave an open "what it's told" alone while a call is running.
+  body.replaceChildren();
+
+  if (calling) {
+    $("ask-title").textContent = `Talking to ${nameOf(calling.businessId)}`;
+    body.append(el("p", "The next call waits for you."));
+  } else if (plan) {
+    // Approving sends back exactly what is on screen, so a changed plan is refused.
+    const seen = { opening: plan.opening, task: plan.task };
+    const again = plan.kind === "bargain";
+    $("ask-title").textContent = `${again ? "Call back" : "Call"} ${nameOf(plan.businessId)}?`;
+    body.append(el("p", !again ? "It asks for the full price and what's included." : plan.leverage
+      ? `It may use one real price: ${dollars(plan.leverage.cents)} from ${nameOf(plan.leverage.fromBusinessId)}, without naming them.`
+      : "They're the cheapest so far, so it just asks nicely. It has no lower price to mention."));
+    body.append(el("p", "It opens with:"), el("blockquote", plan.opening));
+    const more = el("details");
+    more.append(el("summary", "Everything it's told"), el("pre", plan.task));
+    const row = el("div", "", { className: "row" });
+    row.append(
+      el("button", "Place practice call", { id: "go", onclick: () => haggle.approve(plan.id, seen) }),
+      el("button", "Skip", { className: "quiet", onclick: () => haggle.skip(plan.id) }),
+    );
+    body.append(more, row);
+  } else if (choice) {
+    const quote = haggle.current().find((q) => q.businessId === choice);
+    $("ask-title").textContent = `${nameOf(choice)} at ${dollars(quote.total)}`;
+    body.append(el("p", "That's your pick. Nothing is booked: calling back to say yes is yours to do."));
+  } else {
+    $("ask-title").textContent = best() ? "Your turn to pick" : "No usable quotes";
+    body.append(el("p", best() ? "Every call is done. Choose a quote below, or walk away." : "Start over to try again."));
+  }
+}
+
+function drawCall() {
+  const record = haggle.state.records.at(-1);
+  $("call-title").textContent = record ? `${record.kind === "bargain" ? "Callback to" : "Call to"} ${nameOf(record.businessId)}` : "The call";
+  const lines = record?.lines ?? [];
+  $("talk").replaceChildren(...(lines.length ? lines.map((line) => {
+    const item = el("li", "", { className: line.speaker });
+    item.append(el("b", line.speaker === "agent" ? "Haggle Bells" : nameOf(record.businessId)), line.text);
+    return item;
+  }) : [el("li", "Nobody has been called yet. The conversation shows up here as it happens.")]));
+
+  for (const slip of record?.slips ?? []) {
+    $("talk").append(el("li", `Rule broken: ${slip.why}`));
+  }
+}
+
+function drawQuotes() {
+  const quotes = haggle.current();
+  const most = Math.max(1, ...haggle.state.quotes.map((q) => q.total ?? 0));
+  const done = !haggle.state.plans.some((p) => p.state === "waiting" || p.state === "calling");
+
+  $("quotes").replaceChildren(...(quotes.length ? quotes.map((quote) => {
+    const first = haggle.first(quote.businessId);
+    const card = el("div", "", { className: `quote${haggle.state.choice === quote.businessId ? " picked" : ""}` });
+    const price = el("div", "", { className: "price" });
+    price.append(el("strong", quote.total === undefined ? "No total" : dollars(quote.total)));
+
+    if (first.total > quote.total) {
+      price.append(el("span", `was ${dollars(first.total)}`));
+    }
+
+    const bar = el("div", "", { className: "bar" });
+    bar.append(Object.assign(el("i"), { style: `width:${Math.round(((quote.total ?? 0) / most) * 100)}%` }));
+    card.append(el("h3", nameOf(quote.businessId)), price, bar);
+
+    if (quote.problems.length) {
+      const list = el("ul");
+      list.append(...quote.problems.map((problem) => el("li", problem.text)));
+      card.append(list);
+    } else {
+      card.append(el("p", "Same work, every fee explained.", { style: "margin:0 0 10px" }));
+    }
+
+    if (done && comparable(quote) && haggle.state.choice !== quote.businessId) {
+      card.append(el("button", "Pick this one", { className: "quiet", onclick: () => haggle.choose(quote.businessId) }));
+    }
+
+    return card;
+  }) : [el("p", "Quotes appear after the first call.")]));
+}
+
+$("again").onclick = boot;
+boot();
+}
+</script>
+</body>
+</html>

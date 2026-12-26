@@ -90,6 +90,8 @@ test("a full practice haggle saves money, tells no lies and books nothing", asyn
   };
   await run();
   assert.equal(haggle.state.records.length, 6);
+  // Suds dropped to $185 first, so that is the price the last callback may use.
+  assert.equal(haggle.state.plans.find((p) => p.kind === "bargain" && p.businessId === "potato")?.leverage?.cents, 18_500);
   assert.deepEqual(haggle.state.records.flatMap((record) => record.slips), []);
   assert.deepEqual(haggle.current().map((q) => [q.businessId, haggle.first(q.businessId)?.total, q.total]), [
     ["suds", 21_400, 18_500], ["grinch", 23_900, 21_000], ["potato", 19_500, 17_900],

@@ -6,15 +6,16 @@
   "description": "A tacky personal agent that phones businesses for quotes, checks the fine print and bargains with the truth.",
   "scripts": {
     "check": "tsc && node --test 'test/*.test.ts'",
-    "practice": "node src/practice-run.ts",
     "build:preview": "node web/build.mjs"
   },
   "engines": {
     "node": ">=22.18"
   },
   "devDependencies": {
+    "@resvg/resvg-js": "^2.6.2",
     "@types/node": "^26.6.12",
     "esbuild": "^0.28.2",
+    "jsdom": "^31.3.0",
     "typescript": "^7.1.2"
   }
 }

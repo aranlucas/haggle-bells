@@ -155,15 +155,24 @@ export class Haggle {
   private next(): void {
     const { plans, job } = this.state;
 
+    const quotes = this.current();
+
+    if (plans.some((plan) => plan.kind === "bargain")) {
+      // A price won on the last callback is real leverage for the next one.
+      plans.forEach((plan, index) => {
+        const quote = quotes.find((candidate) => candidate.businessId === plan.businessId);
+
+        if (plan.kind === "bargain" && plan.state === "waiting" && quote) {
+          plans[index] = planBargain(job, this.business(plan.businessId), quote, quotes, plan.id, this.now());
+        }
+      });
+
+      return;
+    }
+
     if (plans.some((plan) => plan.state === "waiting" || plan.state === "calling")) {
       return;
     }
-
-    if (plans.some((plan) => plan.kind === "bargain")) {
-      return;
-    }
-
-    const quotes = this.current();
 
     for (const quote of quotes) {
       const business = this.business(quote.businessId);
