@@ -9,7 +9,8 @@ A tacky personal agent that phones businesses for quotes, checks the fine print 
 3. Code reads each quote: a total counts only if someone at the business said it out loud, unexplained fees are flagged, and quotes that skip part of the work are not comparable.
 4. It proposes one callback each. The only outside price it may mention is a real, comparable, recent quote.
 5. After each call, code listens back to the assistant's side. A made-up price, a promise or posing as a person sets that result aside.
-6. You pick. It never books, pays or says yes.
+6. Each shop has its own caller, who posts what happened on the break room board: the price as code read it, the shop's own words, and a short note. A note with a price nobody said, a link or a claim about a rival offer is thrown away.
+7. You pick. It never books, pays or says yes.
 
 It says it is an AI and is taking notes, calls only the main line a business publishes, and never puts your price limit into a call.
 
@@ -37,6 +38,7 @@ Without that, open `HAGGLE_URL/eve/v1/board/owner?key=...` once with the key fro
 ## Where things are
 
 - `agent/`: the eve agent, its three tools, its web search MCP connection and the board's routes
+- `agent/lib/callboard.ts`: the callers' board. It is [Vercel Board](https://vercel.com/docs/board) kept in a file under `HAGGLE_DATA`, so it needs no Vercel account or key. The page shows the current job, and `/eve/v1/callboard` has everything in the board's own viewer. The agent never reads it, so no post can start a call
 - `mcp/search.ts`: the web search MCP server logic, always backed by ZeroRouter `POST /v1/search`, and served at `/api/mcp` by `app/api/mcp/route.ts`
 - `app/`: the Next.js screen and MCP route
 - `src/`: the rules, in plain TypeScript with no framework: what may be said, how a quote is read, who is called next

@@ -24,6 +24,11 @@ export const callAgentFetch: typeof fetch = (input, init) => {
   return fetch(`${process.env["FAKE_WORLD"]}/${host}${pathname}${search}`, init);
 };
 
+/** What the writer says about a call, as the test's own server tells it. */
+export async function write(transcript: string): Promise<string> {
+  return ((await (await fetch(`${process.env["FAKE_WORLD"]}/write`, { method: "POST", body: transcript })).json()) as { text: string }).text;
+}
+
 /** The web, as the test's own server tells it. */
 export async function searchWeb(query: string): Promise<Hit[]> {
   return (await (await fetch(`${process.env["FAKE_WORLD"]}/search`, { method: "POST", body: query })).json()) as Hit[];

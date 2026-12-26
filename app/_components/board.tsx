@@ -3,6 +3,7 @@
 import { useState, type ReactNode } from "react";
 import { dollars } from "../../src/money.ts";
 import type { View, ViewQuote } from "../../src/view.ts";
+import { Pinboard } from "./pinboard.tsx";
 import { sweater } from "./sweater.ts";
 
 export type Act = (action: "approve" | "skip" | "retry" | "choose" | "signin", data: Record<string, string>) => Promise<void>;
@@ -217,6 +218,7 @@ export function Board({ view, act }: { readonly view: View; readonly act: Act })
       <Shops view={view} act={act} />
       <Next view={view} act={act} />
       <Call view={view} />
+      <Pinboard posts={view.posts ?? []} live={view.live} {...(view.boardUrl ? { boardUrl: view.boardUrl } : {})} />
       <section className="wide">
         <h2>Quotes so far</h2>
         <div id="quotes">

@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { checked, postsFor, textOf } from "../src/posts.ts";
 import { test } from "node:test";
 import { auditCall } from "../src/audit.ts";
 import { DigitsCaller } from "../src/digits.ts";
@@ -225,4 +226,36 @@ test("shops come from their own sites, never from listings or pages that will no
     ["seen.example", "+12065550122", false, "https://seen.example/"],
   ]);
   await assert.rejects(findShops({ search: () => Promise.reject(new Error("down")), read: async () => "" }, "x", "y"), /down/);
+});
+
+test("callers report only what happened on their call", async () => {
+  const haggle = new Haggle(Haggle.create(practiceJob, practiceBusinesses), new PracticeCaller());
+
+  for (let plan; (plan = haggle.state.plans.find((candidate) => candidate.state === "waiting")); ) {
+    await haggle.approve(plan.id, plan);
+  }
+
+  const posts = postsFor(haggle.state);
+  assert.deepEqual(posts.map(({ by, stamp, headline }) => [by, stamp, headline]), [
+    ["Tinsel", "nice", "$685 for the whole job"],
+    ["Nutmeg", "check", "$679, but check it twice"],
+    ["Figgy", "nice", "$620 for the whole job"],
+    ["Tinsel", "nice", "Down to $605 from $685"],
+    ["Nutmeg", "nice", "Down to $640 from $679"],
+    ["Figgy", "nice", "Down to $579 from $620"],
+    ["Haggle Bells", undefined, "Best full price: $579"],
+  ]);
+
+  // A caller claims another shop's quote only when the plan allowed that one and the caller said it.
+  assert.match(textOf(posts[3]!), /real \$620 quote from another shop/);
+  assert.doesNotMatch(posts.slice(0, 3).map((post) => textOf(post)).join(), /another shop/);
+  const record = haggle.state.records[3]!;
+  const silent = { ...haggle.state, records: haggle.state.records.map((other) => (other === record ? { ...other, lines: other.lines.filter((line) => line.speaker === "business") } : other)) };
+  assert.doesNotMatch(textOf(postsFor(silent)[3]!), /another shop/);
+  assert.doesNotMatch(JSON.stringify(posts), /700|70000/);
+
+  assert.equal(checked("They were  grumpy but *fair* about the $605.", record), "They were grumpy but fair about the $605.");
+  for (const bad of ["They matched another shop.", "They said $400 is fine.", "Call me at 206-555-0199.", "See https://x.example", "", "a".repeat(501)]) {
+    assert.equal(checked(bad, record), undefined, bad);
+  }
 });

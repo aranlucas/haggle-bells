@@ -8,6 +8,7 @@ import { PrivateFile, same, SignIn, type Grant } from "../../src/signin.ts";
 import type { Caller } from "../../src/types.ts";
 import { emptyView, viewOf, type View } from "../../src/view.ts";
 import { findShops, numbersIn, type Shop } from "../../src/shops.ts";
+import { Callboard, CALLBOARD } from "./callboard.ts";
 import { callAgentFetch, readPage, searchWeb } from "./external.ts";
 
 export class DeskError extends Error {}
@@ -31,6 +32,8 @@ export class Desk {
   /** The real call agent. Practice has none. */
   private readonly phone: DigitsCaller | undefined;
   private haggle: Haggle | undefined;
+  /** Where each caller writes up its call. */
+  readonly callboard: Callboard;
   private readonly keys: PrivateFile<{ key: string }>;
   private ownerKey = "";
   /** Shops the web search turned up, by number. */
@@ -43,6 +46,7 @@ export class Desk {
     this.live = gateway !== undefined;
     this.keys = new PrivateFile<{ key: string }>(path.join(this.data, "owner.json"));
     this.board = new PrivateFile<State>(path.join(this.data, this.live ? "board.json" : "practice.json"));
+    this.callboard = new Callboard(this.data, this.live);
 
     if (gateway === undefined) {
       this.caller = new PracticeCaller(Number(process.env["HAGGLE_PACE"] ?? 750));
@@ -84,6 +88,7 @@ export class Desk {
       }
 
       desk.haggle = desk.run(saved);
+      desk.callboard.update(saved);
     }
 
     return desk;
@@ -133,7 +138,17 @@ export class Desk {
   async view(): Promise<View> {
     const status = { live: this.live, linked: this.signIn ? await this.signIn.linked() : true };
 
-    return this.haggle ? viewOf(this.haggle, status) : emptyView(status);
+    if (!this.haggle) {
+      return emptyView(status);
+    }
+
+    const posts = await this.callboard.posts(this.haggle.state.job.id).catch((error: unknown) => {
+      console.error("Could not read the callers' board:", error);
+
+      return [];
+    });
+
+    return { ...viewOf(this.haggle, status), posts, boardUrl: CALLBOARD };
   }
 
   /** Looks for shops near the owner. The place they name is remembered, so they only say it once. */
@@ -230,6 +245,7 @@ export class Desk {
   }
 
   private save(state: State): void {
+    this.callboard.update(state);
     const copy = structuredClone(state);
     this.writing = this.writing
       .then(() => this.board.write(copy))

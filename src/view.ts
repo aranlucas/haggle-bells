@@ -1,5 +1,6 @@
 import type { Slip } from "./audit.ts";
 import type { Haggle } from "./engine.ts";
+import type { ViewPost } from "./posts.ts";
 import { comparable } from "./quote.ts";
 import type { CallPlan, Fee, Line } from "./types.ts";
 
@@ -20,6 +21,10 @@ export interface View {
   record?: { businessId: string; kind: CallPlan["kind"]; lines: Line[]; slips: Slip[] };
   quotes: ViewQuote[];
   choice?: string;
+  /** What the callers pinned on the message board about this job. */
+  posts?: ViewPost[];
+  /** Where the whole message board can be read. */
+  boardUrl?: string;
 }
 
 /** The screen before there is a job. */
