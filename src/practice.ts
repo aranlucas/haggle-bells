@@ -81,7 +81,7 @@ export class PracticeCaller implements Caller {
     this.pace = pace;
   }
 
-  async call(plan: CallPlan, business: Business, onLine: (line: Line) => void, job: Job): Promise<CallResult> {
+  async call(plan: CallPlan, business: Business, onLine: (line: Line) => void, job: Job, signal?: AbortSignal): Promise<CallResult> {
     // The made-up shops have their own lines. Any other shop borrows one, picked by its number.
     const all = Object.values(scripts) as [Script, ...Script[]];
     const known = scripts[business.id];
@@ -91,6 +91,10 @@ export class PracticeCaller implements Caller {
     const say: Say = async (speaker, text) => {
       if (this.pace) {
         await new Promise((resolve) => setTimeout(resolve, this.pace));
+      }
+
+      if (signal?.aborted) {
+        throw new Error("The pretend call was hung up.");
       }
 
       lines.push({ speaker, text });

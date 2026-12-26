@@ -81,5 +81,6 @@ export interface CallResult {
 }
 
 export interface Caller {
-  call(plan: CallPlan, business: Business, onLine: (line: Line) => void, job: Job): Promise<CallResult>;
+  /** `signal` aborts when the owner hangs up. The caller ends the call and still returns or throws. */
+  call(plan: CallPlan, business: Business, onLine: (line: Line) => void, job: Job, signal?: AbortSignal): Promise<CallResult>;
 }

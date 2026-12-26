@@ -62,6 +62,7 @@ const ACTIONS: Record<string, (at: Desk, body: unknown) => Promise<unknown>> = {
 
     return at.view();
   },
+  hangup: async (at, body) => (at.active().hangUp(planId.parse(body).id), at.view()),
   skip: async (at, body) => (at.active().skip(planId.parse(body).id), at.view()),
   retry: async (at, body) => (at.active().retry(planId.parse(body).id), at.view()),
   choose: async (at, body) => (at.active().choose(pick.parse(body).businessId), at.view()),

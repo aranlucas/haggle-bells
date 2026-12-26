@@ -141,6 +141,64 @@ test("an unanswered call gets one more try, with its own approval", async () => 
   assert.equal(new Set(ids).size, 2);
 });
 
+test("the owner can hang up the call on the phone, and nothing said on it counts", async () => {
+  const haggle = new Haggle(Haggle.create(practiceJob, [suds]), new PracticeCaller(5));
+  const plan = haggle.state.plans[0]!;
+  assert.throws(() => haggle.hangUp(plan.id), /not on the phone/);
+  const call = haggle.approve(plan.id, plan);
+  await new Promise((resolve) => setTimeout(resolve, 12));
+  assert.equal(plan.state, "calling");
+  haggle.hangUp(plan.id);
+  await call;
+  assert.equal(plan.state, "failed");
+  assert.match(plan.note ?? "", /hung up/);
+  assert.equal(haggle.current().length, 0);
+  assert.ok(haggle.state.records[0]!.lines.length > 0);
+  assert.throws(() => haggle.hangUp(plan.id), /not on the phone/);
+  // It can still be tried again, with its own approval.
+  haggle.retry(plan.id);
+  assert.equal(haggle.state.plans.at(-1)?.state, "waiting");
+});
+
+test("hanging up asks the call agent to stop once, and waits for the call to end", async () => {
+  const sent: string[] = [];
+  const hangUp = new AbortController();
+  let polls = 0;
+  const caller = new DigitsCaller({
+    origin: "https://calls.example", retryMs: 0, token: async () => "t",
+    fetch: async (url, init) => {
+      const path = new URL(String(url)).pathname;
+      sent.push(`${init?.method} ${path}`);
+      if (path === "/v1/calls") {
+        return Response.json({ call_id: "abc" });
+      }
+      if (path.endsWith("/stop")) {
+        return Response.json({ call_id: "abc", completed: false });
+      }
+      polls += 1;
+      if (polls === 1) {
+        hangUp.abort();
+      }
+      const stopped = sent.includes("POST /v1/calls/abc/stop");
+      return Response.json({
+        call_id: "abc", completed: stopped && polls > 2, answered_at: "2026-12-26T20:00:00Z", error: null, findings: [],
+        transcripts: [{ user: "assistant", text: "Hi, I'm an AI" }, { user: "user", text: "Hello?" }],
+      });
+    },
+  });
+  const plan = planQuote(practiceJob, suds, "quote-suds");
+  const done = await caller.call(plan, suds, () => {}, { line: "+12065550199", callback: "+12065550199" }, hangUp.signal);
+  assert.equal(sent.filter((request) => request === "POST /v1/calls/abc/stop").length, 1);
+  assert.equal(sent.filter((request) => request === "POST /v1/calls").length, 1);
+  assert.equal(done.lines.length, 2);
+  // Hung up before the call agent was asked: nobody is dialled.
+  const early = new AbortController();
+  early.abort();
+  sent.length = 0;
+  await assert.rejects(caller.call(plan, suds, () => {}, { line: "+12065550199", callback: "+12065550199" }, early.signal), /before it dialled/);
+  assert.equal(sent.length, 0);
+});
+
 test("a price won by breaking a rule is set aside", async () => {
   const haggle = new Haggle(Haggle.create(practiceJob, [suds]), {
     call: async (plan) => ({

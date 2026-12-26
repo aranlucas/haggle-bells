@@ -6,7 +6,7 @@ import type { View, ViewQuote } from "../../src/view.ts";
 import { Pinboard } from "./pinboard.tsx";
 import { sweater } from "./sweater.ts";
 
-export type Act = (action: "approve" | "skip" | "retry" | "choose" | "signin", data: Record<string, string>) => Promise<void>;
+export type Act = (action: "approve" | "hangup" | "skip" | "retry" | "choose" | "signin", data: Record<string, string>) => Promise<void>;
 
 function cheapest(view: View) {
   return view.quotes.filter((quote) => quote.usable).sort((a, b) => (a.total ?? 0) - (b.total ?? 0))[0];
@@ -111,7 +111,12 @@ function Next({ view, act }: { readonly view: View; readonly act: Act }) {
     );
   } else if (calling) {
     title = `Talking to ${name(calling.businessId)}`;
-    body = <p>{view.live ? "If it needs you, the question shows up on your call agent's Calls page." : "This call is pretend. The next one waits for your OK."}</p>;
+    body = (
+      <>
+        <p>{view.live ? "If it needs you, the question shows up on your call agent's Calls page." : "This call is pretend. The next one waits for your OK."}</p>
+        <Do id="hangup" key={calling.id} run={() => act("hangup", { id: calling.id })}>Hang up</Do>
+      </>
+    );
   } else if (plan) {
     const shop = view.phones[plan.businessId];
     title = `${plan.kind === "bargain" ? "Call back" : "Call"} ${name(plan.businessId)}?`;
