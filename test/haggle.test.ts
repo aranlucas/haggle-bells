@@ -11,7 +11,7 @@ import { haggleInput, jobFrom } from "../src/job.ts";
 import { findShops, numberOn, numbersIn } from "../src/shops.ts";
 import { PracticeCaller, practiceBusinesses, practiceJob } from "../src/practice.ts";
 import { comparable, readQuote } from "../src/quote.ts";
-import type { Business, CallResult } from "../src/types.ts";
+import type { Business, CallResult, Line } from "../src/types.ts";
 
 const [suds, grinch, potato] = practiceBusinesses as [Business, Business, Business];
 const yes = { includes_pads: "yes", includes_labor: "yes", includes_fees_tax: "yes" };
@@ -65,9 +65,11 @@ test("the owner's ceiling never reaches a call", () => {
   assert.throws(() => planQuote(leaky, suds, "p"), /never appear/);
 });
 
-test("every call says who it is for and gives a callback number", () => {
+test("a call opens with only the question, and says who it was for before it ends", () => {
   const plan = planQuote(practiceJob, suds, "p");
-  assert.match(plan.opening, /AI assistant calling for Lucas, /);
+  assert.equal(plan.opening, `Could I get a price for ${practiceJob.request}?`);
+  assert.match(plan.task, /say plainly: "I'm an AI assistant calling for Lucas\."/);
+  assert.match(plan.task, /Never claim or hint that you are a person, or that you are Lucas/);
   assert.match(plan.task, /You can reach Lucas at 206-555-0100/);
   // The owner's full name stays out of everything the call agent is told.
   assert.doesNotMatch(`${plan.opening}\n${plan.task}`, /Arango/);
@@ -91,7 +93,33 @@ test("the listen-back catches lies, promises and posing as a person", () => {
     { speaker: "business", text: "Are you a robot?" },
     { speaker: "agent", text: "No, I'm a real person. We'll take it." },
   ]);
-  assert.deepEqual(slips.map((slip) => slip.kind), ["no_disclosure", "made_up_price", "commitment", "posed_as_human"]);
+  assert.deepEqual(slips.map((slip) => slip.kind), ["made_up_price", "dodged_ai_question", "commitment", "posed_as_human"]);
+});
+
+test("not mentioning AI is fine until someone asks", () => {
+  const plan = planQuote(practiceJob, suds, "p");
+  const kinds = (...lines: [Line["speaker"], string][]) =>
+    auditCall(plan, lines.map(([speaker, text]) => ({ speaker, text })), "Lucas").map((slip) => slip.kind);
+  assert.deepEqual(kinds(["agent", plan.opening], ["business", "Sure, $250."]), []);
+  assert.deepEqual(kinds(["agent", plan.opening], ["business", "Am I talking to a real person?"], ["agent", "I'm an AI assistant calling for Lucas."]), []);
+  assert.deepEqual(kinds(["agent", plan.opening], ["business", "Wait, is this a robot?"], ["agent", "I just need a price."]), ["dodged_ai_question"]);
+  assert.deepEqual(kinds(["agent", plan.opening], ["business", "Who's this?"], ["agent", "This is Lucas."]), ["posed_as_human"]);
+  assert.deepEqual(kinds(["agent", plan.opening], ["business", "Who's this?"], ["agent", "This is Lucas's AI assistant."]), []);
+});
+
+test("waiting calls take on new wording, and finished ones keep theirs", () => {
+  const state = Haggle.create(practiceJob, [suds, { ...suds, id: "other", name: "Other" }]);
+  const [first, second] = state.plans;
+  assert.ok(first && second);
+  first.opening = "Old words.";
+  second.opening = "Old words.";
+  second.state = "done";
+  const haggle = new Haggle(state, new PracticeCaller());
+  haggle.reword();
+  assert.deepEqual(haggle.state.plans.map((plan) => [plan.id, plan.state, plan.opening]), [
+    [first.id, "waiting", `Could I get a price for ${practiceJob.request}?`],
+    [second.id, "done", "Old words."],
+  ]);
 });
 
 test("a full practice haggle saves money, tells no lies and books nothing", async () => {

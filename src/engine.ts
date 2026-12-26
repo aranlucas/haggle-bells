@@ -1,6 +1,6 @@
 import { callFields, type CallFields } from "./brief.ts";
 import { auditCall, type Slip } from "./audit.ts";
-import { planBargain, planQuote } from "./plan.ts";
+import { firstName, planBargain, planQuote } from "./plan.ts";
 import { comparable, readQuote } from "./quote.ts";
 import type { Business, Caller, CallPlan, Job, Line, Quote } from "./types.ts";
 
@@ -82,7 +82,7 @@ export class Haggle {
 
       record.lines = result.lines;
       record.reached = result.reached;
-      record.slips = auditCall(plan, result.lines);
+      record.slips = auditCall(plan, result.lines, firstName(this.state.job));
       plan.state = result.reached && !hangUp.signal.aborted ? "done" : "failed";
 
       if (hangUp.signal.aborted) {
@@ -104,6 +104,30 @@ export class Haggle {
     }
 
     this.next();
+    this.changed(this.state);
+  }
+
+  /**
+   * Gives calls that still wait for approval the wording this version uses. Nothing is approved or
+   * dialled by it: the owner sees the new words on the card and approves those.
+   */
+  reword(): void {
+    const { job, plans } = this.state;
+
+    plans.forEach((plan, index) => {
+      if (plan.state !== "waiting") {
+        return;
+      }
+
+      const business = this.business(plan.businessId);
+      const quote = this.current().find((candidate) => candidate.businessId === plan.businessId);
+
+      if (plan.kind === "quote") {
+        plans[index] = planQuote(job, business, plan.id);
+      } else if (quote) {
+        plans[index] = planBargain(job, business, quote, this.current(), plan.id, this.now());
+      }
+    });
     this.changed(this.state);
   }
 
