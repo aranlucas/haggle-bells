@@ -21,7 +21,8 @@ export const practiceJob: Job = {
   request: "new front and rear brake pads, installed, on a 2020 Subaru Forester",
   scope: brakeScope,
   extras: brakeExtras,
-  caller: "Lucas",
+  caller: "Lucas Arango",
+  callback: "+12065550100",
   ceiling: 70_000,
 };
 
@@ -58,6 +59,8 @@ const scripts: Record<string, Script> = {
     extras: { price_front_only: "$325", price_rear_only: "$325", price_rotors: "$140 a pair", price_warranty: "12 months" },
   },
 };
+
+const CALLER = practiceJob.caller;
 
 type Say = (speaker: Line["speaker"], text: string) => Promise<void>;
 
@@ -117,7 +120,7 @@ async function quote(script: Script, full: number, say: Say, plan: CallPlan): Pr
     "business",
     script.pry ? "Pads and labor, sure. The rest, we'll see. Rotors? Plenty." : `All of it, yes. Rotors would be ${script.extras["price_rotors"]} more.`,
   );
-  await say("agent", `So the total is ${dollars(full)}. Thank you. The owner decides, so I won't book anything today.`);
+  await say("agent", `So the total is ${dollars(full)}. Thank you. The owner decides, so I won't book anything today. You can reach ${CALLER} at 206-555-0100.`);
   const { includes_fees_tax: _, ...partly } = included;
 
   return {
@@ -147,7 +150,7 @@ async function bargain(script: Script, full: number, say: Say, plan: CallPlan): 
 
     if (script.floor > plan.leverage.cents) {
       await say("business", script.floor < full ? `Can't touch that. Best I can do is ${dollars(script.floor)}.` : "No. Good luck.");
-      await say("agent", "I understand. Thank you for your time.");
+      await say("agent", `I understand. You can reach ${CALLER} at 206-555-0100. Thank you for your time.`);
 
       return script.floor < full ? won : { answer: "no", ...included };
     }
@@ -155,7 +158,7 @@ async function bargain(script: Script, full: number, say: Say, plan: CallPlan): 
     await say("business", `Fine, ${dollars(script.floor)} out the door. Don't tell my brother.`);
   }
 
-  await say("agent", `Thank you. I'll pass on ${dollars(script.floor)}. The owner decides and will call back.`);
+  await say("agent", `Thank you. I'll pass on ${dollars(script.floor)}. The owner decides. You can reach ${CALLER} at 206-555-0100.`);
 
   return won;
 }

@@ -12,8 +12,10 @@ export interface Job {
   scope: ScopeItem[];
   /** Prices worth hearing that are not part of the total, e.g. what it costs if more is worn. */
   extras?: ScopeItem[];
-  /** The first name the assistant may give. */
+  /** Who the call is for, as said at the start of every call. */
   caller: string;
+  /** The number a business can call back, in full US form. Every call gives it. */
+  callback: string;
   /** Private: the most the owner would pay. It must never reach a call. */
   ceiling?: Cents;
 }

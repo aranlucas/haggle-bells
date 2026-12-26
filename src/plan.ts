@@ -16,7 +16,7 @@ const RULES = [
 
 /** Reject numbers an AI voice should not dial, before anyone is asked to approve them. */
 export function checkBusiness(business: Business): void {
-  if (!/^\+1[2-9]\d{2}[2-9]\d{6}$/.test(business.phone)) {
+  if (!US_NUMBER.test(business.phone)) {
     throw new PlanError(`${business.name}: use a full US number, like +12065550123.`);
   }
 
@@ -44,6 +44,20 @@ export function findLeverage(target: Quote, quotes: Quote[], now = new Date()): 
         claim: `Another company quoted ${dollars(best.total)} in total for the same work.`,
       }
     : undefined;
+}
+
+const US_NUMBER = /^\+1[2-9]\d{2}[2-9]\d{6}$/;
+
+/** A number the way a person would read it out: 206-555-0100. */
+const readable = (number: string) => `${number.slice(2, 5)}-${number.slice(5, 8)}-${number.slice(8)}`;
+
+/** US rules for artificial voices: say who is calling at the start, and give a number to reach them. */
+function callbackRule(job: Job): string {
+  if (!US_NUMBER.test(job.callback)) {
+    throw new PlanError("Every call has to give a callback number. Add one, like +12065550123.");
+  }
+
+  return `Before the call ends, say: "You can reach ${job.caller} at ${readable(job.callback)}." Give no other contact details.`;
 }
 
 function sealed(job: Job, plan: CallPlan): CallPlan {
@@ -78,7 +92,7 @@ export function planQuote(job: Job, business: Business, id: string): CallPlan {
         : []),
       `Record total_price, base_price, fees and earliest_time only as they say them. Record ${job.scope.map((s) => `includes_${s.key}`).join(", ")} as "yes" or "no".`,
       "Read the total back once and wait for them to confirm it.",
-      `Rules:\n${list(RULES)}`,
+      `Rules:\n${list([...RULES, callbackRule(job)])}`,
     ].join("\n\n"),
     asks: [],
     mayMention: [],
@@ -109,7 +123,7 @@ export function planBargain(job: Job, business: Business, quote: Quote, quotes: 
         ? `Then say exactly this: "${leverage.claim}" Ask if they can match or beat it. Do not name the other company.`
         : "Then ask once, politely, whether there is any discount or fee they could take off. You have no other price to mention, so do not hint at one.",
       `Record new_total only if they say a full total, with fees, base_price and ${job.scope.map((s) => `includes_${s.key}`).join(", ")} for that price. Record answer as "matched", "lowered" or "no".`,
-      `Rules:\n${list(RULES)}`,
+      `Rules:\n${list([...RULES, callbackRule(job)])}`,
     ].join("\n\n"),
     asks,
     ...(leverage ? { leverage } : {}),

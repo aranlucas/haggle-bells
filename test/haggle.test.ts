@@ -61,6 +61,13 @@ test("the owner's ceiling never reaches a call", () => {
   assert.throws(() => planQuote(leaky, suds, "p"), /never appear/);
 });
 
+test("every call says who it is for and gives a callback number", () => {
+  const plan = planQuote(practiceJob, suds, "p");
+  assert.match(plan.opening, /AI assistant calling for Lucas Arango/);
+  assert.match(plan.task, /You can reach Lucas Arango at 206-555-0100/);
+  assert.throws(() => planQuote({ ...practiceJob, callback: "" }, suds, "p"), /callback number/);
+});
+
 test("only published main lines are dialled", () => {
   checkBusiness(suds);
   assert.throws(() => checkBusiness({ ...suds, line: "mobile" }), /main line/);
