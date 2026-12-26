@@ -185,7 +185,11 @@ before(async () => {
   search = await startSearchServer({
     host: "127.0.0.1",
     port: 0,
-    env: { ...process.env, HAGGLE_SEARCH_URL: `http://127.0.0.1:${(server.address() as AddressInfo).port}/v1/search` },
+    env: {
+      ...process.env,
+      ZEROROUTER_ROOT: `http://127.0.0.1:${(server.address() as AddressInfo).port}`,
+      ZEROROUTER_API_KEY: "test-key",
+    },
   });
   const built = spawnSync(path.join(directory, "node_modules/.bin/eve"), ["build"], {
     cwd: directory,

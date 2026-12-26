@@ -15,7 +15,7 @@ It says it is an AI and is taking notes, calls only the main line a business pub
 
 ## Run
 
-Built with [eve](https://eve.dev) for the agent and Next.js for the screen. Node 24 or newer. `npm ci`, then `npm run check` for types and tests, `npm run build` and `npm start`. `npm start` and the Sprite's `sprite-start.sh` start the loopback web search MCP server beside Next.
+Built with [eve](https://eve.dev) for the agent and Next.js for the screen. Node 24 or newer. `npm ci`, then `npm run check` for types and tests, `npm run build` and `npm start`. The app serves the web search MCP server itself at `/api/mcp`.
 
 | Setting | Meaning |
 | --- | --- |
@@ -25,11 +25,9 @@ Built with [eve](https://eve.dev) for the agent and Next.js for the screen. Node
 | `HAGGLE_CALLBACK` | Optional: the number shops can reach you at, said on every call. Without it, that is the line your call agent dials from. |
 | `HAGGLE_DATA` | Where quotes, the sign-in and the owner key are kept. Default `.data`. |
 | `HAGGLE_PRIVATE_ADDRESS` | Set to `yes` where the host itself signs people in, such as a private Sprite. Then anyone it lets through is the owner, and no owner link is needed. The app keeps checking that strangers still get a sign-in page, and locks itself if they don't. |
-| `ZEROROUTER_API_KEY` | Key for the chat model, and for web search when no gateway or `HAGGLE_MODEL_URL` is set. |
-| `HAGGLE_MODEL_URL` | Optional: another OpenAI-compatible address for the chat model, such as a Sprites connector that adds the key itself. Web search also goes through this gateway when set. |
-| `HAGGLE_SEARCH_URL` | Optional: full URL of the ZeroRouter search endpoint, defaulting to the gateway or `ZEROROUTER_ROOT` `/v1/search`. |
-| `HAGGLE_SEARCH_MCP_URL` | Optional: MCP endpoint for web search, default `http://127.0.0.1:8766/mcp`. |
-| `HAGGLE_SEARCH_MCP_PORT` | Optional: loopback port for the web search MCP server, default `8766`. |
+| `ZEROROUTER_API_KEY` | Key for the chat model, and for web search, which always calls ZeroRouter's `https://zerorouter.fly.dev/v1/search` directly. |
+| `HAGGLE_MODEL_URL` | Optional: another OpenAI-compatible address for the chat model, such as a Sprites connector that adds the key itself. Web search never uses this gateway. |
+| `HAGGLE_SEARCH_MCP_URL` | Optional: MCP endpoint for the agent's web search connection, default `http://127.0.0.1:$PORT/api/mcp`. |
 
 On a Sprite, run `./sprite-start.sh` as the service on port 8080. It clears an agent left over from a killed run first.
 
@@ -38,11 +36,11 @@ Without that, open `HAGGLE_URL/eve/v1/board/owner?key=...` once with the key fro
 ## Where things are
 
 - `agent/`: the eve agent, its two tools, its web search MCP connection and the board's routes
-- `mcp/search.ts`: the loopback web search MCP server, backed by ZeroRouter `POST /v1/search`
-- `app/`: the Next.js screen
+- `mcp/search.ts`: the web search MCP server logic, always backed by ZeroRouter `POST /v1/search`, and served at `/api/mcp` by `app/api/mcp/route.ts`
+- `app/`: the Next.js screen and MCP route
 - `src/`: the rules, in plain TypeScript with no framework: what may be said, how a quote is read, who is called next
 - `test/agent.test.ts`: runs the built agent against a stand-in model, call agent and sign-in service
-- `test/mcp.test.ts`: calls the web search MCP server's `web_search` tool against a stand-in search service
+- `test/mcp.test.ts`: calls the web search MCP server and its `/api/mcp` route against a stand-in search service
 
 ## What is older work
 
