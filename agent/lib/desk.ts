@@ -136,8 +136,11 @@ export class Desk {
     return this.haggle ? viewOf(this.haggle, status) : emptyView(status);
   }
 
-  /** Looks for shops near the owner. */
-  async findShops(what: string, near = process.env["HAGGLE_AREA"]): Promise<{ area: string; shops: Shop[] }> {
+  /** Looks for shops near the owner. The place they name is remembered, so they only say it once. */
+  async findShops(what: string, named?: string): Promise<{ area: string; shops: Shop[] }> {
+    const place = new PrivateFile<{ near: string }>(path.join(this.data, "area.json"));
+    const near = named ?? (await place.read())?.near ?? process.env["HAGGLE_AREA"];
+
     if (!near) {
       throw new DeskError("Ask the owner which city they are in, then search again with it.");
     }
@@ -154,6 +157,10 @@ export class Desk {
 
     for (const shop of shops) {
       this.found.set(shop.phone, shop);
+    }
+
+    if (named && shops.length) {
+      await place.write({ near: named });
     }
 
     return { area: near, shops };

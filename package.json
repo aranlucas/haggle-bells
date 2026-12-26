@@ -5,9 +5,9 @@
   "type": "module",
   "description": "A tacky personal agent that phones businesses for quotes, checks the fine print and bargains with the truth.",
   "scripts": {
-    "dev": "node mcp/search.ts & next dev",
+    "dev": "next dev",
     "build": "eve build && next build",
-    "start": "node mcp/search.ts & next start",
+    "start": "next start",
     "typecheck": "tsc --noEmit",
     "test": "node --test 'test/*.test.ts'",
     "check": "npm run typecheck && npm test",

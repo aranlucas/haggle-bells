@@ -4,6 +4,7 @@ import type { AddressInfo } from "node:net";
 import { after, before, test } from "node:test";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
+import { POST } from "../app/api/mcp/route.ts";
 import { startSearchServer, type RunningSearchServer } from "../mcp/search.ts";
 
 interface SeenRequest {
@@ -50,6 +51,14 @@ function text(result: unknown): string {
     .join("\n");
 }
 
+function setEnv(name: string, value: string | undefined): void {
+  if (value === undefined) {
+    delete process.env[name];
+  } else {
+    process.env[name] = value;
+  }
+}
+
 before(async () => {
   upstream = createServer((request, response) => {
     let body = "";
@@ -89,8 +98,12 @@ after(async () => {
   });
 });
 
-test("the MCP server publishes web_search and sends the gateway request", async () => {
-  const server = await open({ HAGGLE_MODEL_URL: upstreamUrl });
+test("the MCP server publishes web_search and always calls ZeroRouter directly", async () => {
+  const server = await open({
+    ZEROROUTER_ROOT: upstreamUrl,
+    ZEROROUTER_API_KEY: "test-key",
+    HAGGLE_MODEL_URL: "https://gateway.invalid",
+  });
 
   try {
     const listed = await server.client.listTools();
@@ -106,30 +119,28 @@ test("the MCP server publishes web_search and sends the gateway request", async 
       "1. Shop 1\nhttps://shop1.example\nBrake pads 1 call +1 206 555 0101\n\n" +
         "2. Shop 2\nhttps://shop2.example\nBrake pads 2 call +1 206 555 0102",
     );
-    assert.deepEqual(seen, [{ url: "/v1/search", auth: undefined, body: { query: "brake pads Seattle", max_results: 2 } }]);
+    assert.deepEqual(seen, [
+      { url: "/v1/search", auth: "Bearer test-key", body: { query: "brake pads Seattle", max_results: 2 } },
+    ]);
   } finally {
     await server.close();
   }
 });
 
-test("without a gateway the server calls ZeroRouter with its API key", async () => {
-  const server = await open({ ZEROROUTER_ROOT: upstreamUrl, ZEROROUTER_API_KEY: "test-key" });
+test("without an API key the tool explains what is missing", async () => {
+  const server = await open({ ZEROROUTER_ROOT: upstreamUrl });
 
   try {
-    seen.length = 0;
     const result = await server.client.callTool({ name: "web_search", arguments: { query: "shops" } });
-    assert.equal((result as ToolResult).isError ?? false, false);
-    assert.equal(seen[0]?.url, "/v1/search");
-    assert.equal(seen[0]?.auth, "Bearer test-key");
-    // Four results would be 5 with the default max_results; twelve were available.
-    assert.equal(text(result).split("\n\n").length, 5);
+    assert.equal((result as ToolResult).isError, true);
+    assert.equal(text(result), "Web search failed: ZEROROUTER_API_KEY is not set");
   } finally {
     await server.close();
   }
 });
 
 test("max_results is clamped and empty results are explained", async () => {
-  const server = await open({ HAGGLE_MODEL_URL: upstreamUrl });
+  const server = await open({ ZEROROUTER_ROOT: upstreamUrl, ZEROROUTER_API_KEY: "test-key" });
 
   try {
     const many = await server.client.callTool({
@@ -146,14 +157,50 @@ test("max_results is clamped and empty results are explained", async () => {
 });
 
 test("a failed search is a tool error without the upstream address or key", async () => {
-  const server = await open({ HAGGLE_SEARCH_URL: `${upstreamUrl}/v1/search`, ZEROROUTER_API_KEY: "do-not-leak" });
+  const server = await open({ ZEROROUTER_ROOT: upstreamUrl, ZEROROUTER_API_KEY: "do-not-leak" });
 
   try {
     const result = await server.client.callTool({ name: "web_search", arguments: { query: "fail" } });
     assert.equal((result as ToolResult).isError, true);
-    assert.match(text(result), /^Web search failed: the search service answered 503$/);
+    assert.equal(text(result), "Web search failed: the search service answered 503");
     assert.doesNotMatch(text(result), /do-not-leak|127\.0\.0\.1|v1\/search/);
   } finally {
     await server.close();
+  }
+});
+
+test("the app's /api/mcp route serves web_search", async () => {
+  const oldRoot = process.env["ZEROROUTER_ROOT"];
+  const oldKey = process.env["ZEROROUTER_API_KEY"];
+
+  process.env["ZEROROUTER_ROOT"] = upstreamUrl;
+  process.env["ZEROROUTER_API_KEY"] = "route-key";
+
+  try {
+    const wrongMethod = await POST(new Request("http://127.0.0.1:8080/api/mcp", { method: "GET" }));
+    assert.equal(wrongMethod.status, 405);
+
+    const response = await POST(
+      new Request("http://127.0.0.1:8080/api/mcp", {
+        method: "POST",
+        headers: { "content-type": "application/json", accept: "application/json, text/event-stream" },
+        body: JSON.stringify({
+          jsonrpc: "2.0",
+          id: 1,
+          method: "tools/call",
+          params: { name: "web_search", arguments: { query: "route shops", max_results: 1 } },
+        }),
+      }),
+    );
+    assert.equal(response.status, 200);
+    const payload = (await response.json()) as { result?: ToolResult; error?: unknown };
+    assert.equal(payload.error, undefined);
+    assert.ok(payload.result);
+    assert.equal(payload.result.isError ?? false, false);
+    assert.match(text(payload.result), /^1\. Shop 1\nhttps:\/\/shop1\.example/);
+    assert.equal(seen.at(-1)?.auth, "Bearer route-key");
+  } finally {
+    setEnv("ZEROROUTER_ROOT", oldRoot);
+    setEnv("ZEROROUTER_API_KEY", oldKey);
   }
 });

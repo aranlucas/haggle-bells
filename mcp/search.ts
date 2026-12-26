@@ -28,20 +28,6 @@ function trimEnd(value: string): string {
 /** The ZeroRouter search endpoint this process may call, and the auth header it needs. */
 export function searchRequest(env: Readonly<Record<string, string | undefined>> = process.env): SearchRequest {
   const key = envValue(env, "ZEROROUTER_API_KEY");
-  const searchUrl = envValue(env, "HAGGLE_SEARCH_URL");
-  const modelUrl = envValue(env, "HAGGLE_MODEL_URL");
-
-  if (searchUrl) {
-    return {
-      url: searchUrl,
-      headers: key ? { authorization: `Bearer ${key}` } : {},
-    };
-  }
-
-  // On a Sprite the connector gateway already holds the ZeroRouter key.
-  if (modelUrl) {
-    return { url: `${trimEnd(modelUrl)}/v1/search`, headers: {} };
-  }
 
   if (!key) {
     throw new Error("ZEROROUTER_API_KEY is not set");

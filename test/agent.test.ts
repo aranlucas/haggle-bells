@@ -121,7 +121,7 @@ async function start(): Promise<void> {
     env: {
       ...process.env,
       FAKE_WORLD: `http://127.0.0.1:${(server.address() as AddressInfo).port}`,
-      HAGGLE_URL: SELF, HAGGLE_GATEWAY: GATEWAY, HAGGLE_CALLER: "Lucas Arango", HAGGLE_AREA: "Seattle, WA", HAGGLE_DATA: path.join(directory, "data"), HAGGLE_PRIVATE_ADDRESS: "yes",
+      HAGGLE_URL: SELF, HAGGLE_GATEWAY: GATEWAY, HAGGLE_CALLER: "Lucas Arango", HAGGLE_DATA: path.join(directory, "data"), HAGGLE_PRIVATE_ADDRESS: "yes",
       HAGGLE_SEARCH_MCP_URL: search.url,
     },
     detached: true,
@@ -194,7 +194,11 @@ before(async () => {
   search = await startSearchServer({
     host: "127.0.0.1",
     port: 0,
-    env: { ...process.env, HAGGLE_SEARCH_URL: `http://127.0.0.1:${(server.address() as AddressInfo).port}/v1/search` },
+    env: {
+      ...process.env,
+      ZEROROUTER_ROOT: `http://127.0.0.1:${(server.address() as AddressInfo).port}`,
+      ZEROROUTER_API_KEY: "test-key",
+    },
   });
   const built = spawnSync(path.join(directory, "node_modules/.bin/eve"), ["build"], {
     cwd: directory,
@@ -257,6 +261,9 @@ test("chat fills the board but has no way to place a call", async () => {
   assert.match(await say([{ name: "plan_haggle", input: { ...JOB, shops: [{ name: "Shop 1", phone: "INVENTED" }] } }], "Pads, please. "), /neither a search nor the owner/);
   assert.deepEqual((await view()).plans, []);
 
+  assert.match(await say([{ name: "find_shops", input: { looking_for: "tires" } }]), /which city/);
+  await say([{ name: "find_shops", input: { looking_for: "tires", near: "Seattle, WA" } }]);
+  world.searched.length = 0;
   await say([{ name: "find_shops", input: { looking_for: "brake repair shop" } }, { name: "plan_haggle", input: JOB }]);
   assert.match(world.searched[0] ?? "", /brake repair shop Seattle, WA/);
   const board = await view();

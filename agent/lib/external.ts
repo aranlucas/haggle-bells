@@ -1,18 +1,18 @@
 import { createOpenAICompatible } from "@ai-sdk/openai-compatible";
+import { searchRequest } from "../../mcp/search.ts";
 import type { Hit } from "../../src/shops.ts";
 
 /**
  * Every outside service, in one file. Tests replace it with stand-ins, so none can reach a real
  * model or phone line.
  */
-// On the Sprite this can point at a connector, which adds the key without the Sprite seeing it.
-const modelUrl = (process.env["HAGGLE_MODEL_URL"] ?? "https://zerorouter.fly.dev/v1").replace(/\/$/, "");
-const modelKey = process.env["ZEROROUTER_API_KEY"];
-
+const gatewayUrl = process.env["HAGGLE_MODEL_URL"]?.replace(/\/$/, "");
+const chatKey = process.env["ZEROROUTER_API_KEY"];
 const zerorouter = createOpenAICompatible({
   name: "zerorouter",
-  baseURL: modelUrl,
-  ...(modelKey ? { apiKey: modelKey } : {}),
+  // On the Sprite this can point at a connector, which adds the key without the Sprite seeing it.
+  baseURL: gatewayUrl ?? "https://zerorouter.fly.dev/v1",
+  ...(!gatewayUrl && chatKey ? { apiKey: chatKey } : {}),
   includeUsage: true,
 });
 
@@ -21,11 +21,12 @@ export const model = zerorouter("auto");
 /** Reaches the owner's call agent and its sign-in service. */
 export const callAgentFetch: typeof fetch = (input, init) => fetch(input, init);
 
-/** Searches the web through the same service as the model. */
+/** Searches the web with ZeroRouter: directly where its key is set, or else through the connector that holds the key. */
 export async function searchWeb(query: string): Promise<Hit[]> {
-  const response = await fetch(`${modelUrl}/search`, {
+  const { url, headers } = chatKey || !gatewayUrl ? searchRequest() : { url: `${gatewayUrl}/search`, headers: {} };
+  const response = await fetch(url, {
     method: "POST",
-    headers: { "Content-Type": "application/json", ...(modelKey ? { Authorization: `Bearer ${modelKey}` } : {}) },
+    headers: { "Content-Type": "application/json", ...headers },
     body: JSON.stringify({ query, max_results: 10 }),
     signal: AbortSignal.timeout(20_000),
   });
