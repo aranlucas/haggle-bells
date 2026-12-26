@@ -1,3 +1,4 @@
+import { PRACTICE_CALLBACK } from "./practice.ts";
 import type { Business, Caller, CallPlan, CallResult, Job, Line } from "./types.ts";
 
 interface CallLog {
@@ -39,7 +40,16 @@ export class DigitsCaller implements Caller {
     return lines[0].phone_number;
   }
 
-  async call(plan: CallPlan, business: Business, onLine: (line: Line) => void, job: Pick<Job, "line">): Promise<CallResult> {
+  async call(plan: CallPlan, business: Business, onLine: (line: Line) => void, job: Pick<Job, "line" | "callback">, signal?: AbortSignal): Promise<CallResult> {
+    // A practice job has the made-up callback number and no line, and must never reach a real shop.
+    if (!job.line || job.callback === PRACTICE_CALLBACK) {
+      throw new Error("This job was planned for practice. Plan it again for real calls.");
+    }
+
+    if (signal?.aborted) {
+      throw new Error("You hung up before it dialled.");
+    }
+
     // The plan's id is the duplicate guard: repeating this request can never dial twice.
     const created = await this.request<{ call_id: string }>("/v1/calls", {
       phone_number: business.phone,
@@ -48,8 +58,26 @@ export class DigitsCaller implements Caller {
       max_ai_seconds: this.options.maxSeconds ?? 420,
       idempotency_key: `haggle-bells-${plan.id}`,
       // The gateway refuses before dialling if the line changed since the job was planned.
-      ...(job.line ? { expected_line: job.line } : {}),
+      expected_line: job.line,
     });
+
+    // Hanging up asks the call agent to end the call. The log is still read to the end, so the
+    // board shows what was said and only calls it over once the call agent says it is.
+    const callPath = `/v1/calls/${encodeURIComponent(created.call_id)}`;
+    let stopping: Promise<void> | undefined;
+    let stopped = false;
+    const stop = () => {
+      stopping ??= this.request(`${callPath}/stop`, {}).then(
+        () => {
+          stopped = true;
+        },
+        (error: unknown) => {
+          console.error("Could not hang up the call:", error);
+          stopping = undefined;
+        },
+      );
+    };
+    signal?.addEventListener("abort", stop, { once: true });
 
     let shown = 0;
     let misses = 0;
@@ -57,8 +85,12 @@ export class DigitsCaller implements Caller {
     for (;;) {
       let log: CallLog;
 
+      if (signal?.aborted && !stopped) {
+        stop();
+      }
+
       try {
-        log = await this.request<CallLog>(`/v1/calls/${encodeURIComponent(created.call_id)}/wait?timeout_seconds=5`);
+        log = await this.request<CallLog>(`${callPath}/wait?timeout_seconds=5`);
         misses = 0;
       } catch (error) {
         // The call goes on without us, so a dropped poll must not look like a finished call.
@@ -79,6 +111,8 @@ export class DigitsCaller implements Caller {
       shown = Math.max(shown, lines.length);
 
       if (log.completed) {
+        signal?.removeEventListener("abort", stop);
+
         if (log.error?.message && !log.answered_at) {
           throw new Error(log.error.message);
         }

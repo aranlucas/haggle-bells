@@ -3,11 +3,13 @@ import path from "node:path";
 import { DigitsCaller } from "../../src/digits.ts";
 import { Haggle, type State } from "../../src/engine.ts";
 import { jobFrom, type HaggleInput } from "../../src/job.ts";
-import { PracticeCaller } from "../../src/practice.ts";
+import { PRACTICE_CALLBACK, PracticeCaller } from "../../src/practice.ts";
 import { PrivateFile, same, SignIn, type Grant } from "../../src/signin.ts";
 import type { Caller } from "../../src/types.ts";
 import { emptyView, viewOf, type View } from "../../src/view.ts";
-import { callAgentFetch } from "./external.ts";
+import { findShops, numbersIn, type Shop } from "../../src/shops.ts";
+import { Callboard, CALLBOARD } from "./callboard.ts";
+import { callAgentFetch, readPage, searchWeb } from "./external.ts";
 
 export class DeskError extends Error {}
 
@@ -30,8 +32,12 @@ export class Desk {
   /** The real call agent. Practice has none. */
   private readonly phone: DigitsCaller | undefined;
   private haggle: Haggle | undefined;
+  /** Where each caller writes up its call. */
+  readonly callboard: Callboard;
   private readonly keys: PrivateFile<{ key: string }>;
   private ownerKey = "";
+  /** Shops the web search turned up, by number. */
+  private readonly found = new Map<string, Shop>();
   private guarded: { until: number; answer: Promise<boolean> } | undefined;
   private writing: Promise<void> = Promise.resolve();
 
@@ -40,6 +46,7 @@ export class Desk {
     this.live = gateway !== undefined;
     this.keys = new PrivateFile<{ key: string }>(path.join(this.data, "owner.json"));
     this.board = new PrivateFile<State>(path.join(this.data, this.live ? "board.json" : "practice.json"));
+    this.callboard = new Callboard(this.data, this.live);
 
     if (gateway === undefined) {
       this.caller = new PracticeCaller(Number(process.env["HAGGLE_PACE"] ?? 750));
@@ -81,6 +88,7 @@ export class Desk {
       }
 
       desk.haggle = desk.run(saved);
+      desk.callboard.update(saved);
     }
 
     return desk;
@@ -130,16 +138,64 @@ export class Desk {
   async view(): Promise<View> {
     const status = { live: this.live, linked: this.signIn ? await this.signIn.linked() : true };
 
-    return this.haggle ? viewOf(this.haggle, status) : emptyView(status);
+    if (!this.haggle) {
+      return emptyView(status);
+    }
+
+    const posts = await this.callboard.posts(this.haggle.state.job.id).catch((error: unknown) => {
+      console.error("Could not read the callers' board:", error);
+
+      return [];
+    });
+
+    return { ...viewOf(this.haggle, status), posts, boardUrl: CALLBOARD };
   }
 
-  /** Puts a new job on the board. It dials nobody. */
-  async plan(input: HaggleInput): Promise<View> {
+  /** Looks for shops near the owner. The place they name is remembered, so they only say it once. */
+  async findShops(what: string, named?: string): Promise<{ area: string; shops: Shop[] }> {
+    const place = new PrivateFile<{ near: string }>(path.join(this.data, "area.json"));
+    const near = named ?? (await place.read())?.near ?? process.env["HAGGLE_AREA"];
+
+    if (!near) {
+      throw new DeskError("Ask the owner which city they are in, then search again with it.");
+    }
+
+    let shops: Shop[];
+
+    try {
+      shops = await findShops({ search: searchWeb, read: readPage }, what, near);
+    } catch (error) {
+      console.error("Search failed:", error);
+
+      throw new DeskError("The web search is not working right now. Ask the owner to try again, or to name a shop and its number.");
+    }
+
+    for (const shop of shops) {
+      this.found.set(shop.phone, shop);
+    }
+
+    if (named && shops.length) {
+      await place.write({ near: named });
+    }
+
+    return { area: near, shops };
+  }
+
+  /** Puts a new job on the board. It dials nobody. `said` is what the owner typed in this chat. */
+  async plan(input: HaggleInput, said = ""): Promise<View> {
     if (this.haggle?.state.plans.some((plan) => plan.state === "calling")) {
       throw new DeskError("A call is still going. Wait for it to finish before starting a new job.");
     }
 
-    const { job, businesses } = jobFrom(input, await this.identity());
+    const { job, businesses } = jobFrom(input, await this.identity(), (phone) => {
+      const shop = this.found.get(phone);
+
+      if (shop) {
+        return { source: shop.onOwnPage ? `their own page, ${shop.site}` : `a search result for ${shop.site}`, url: shop.url };
+      }
+
+      return numbersIn(said).includes(phone) ? { source: "you, in the chat" } : undefined;
+    });
     const state = Haggle.create(job, businesses);
 
     if (this.haggle) {
@@ -159,7 +215,7 @@ export class Desk {
     const callback = process.env["HAGGLE_CALLBACK"];
 
     if (!this.phone) {
-      return { caller: caller ?? "Lucas Arango", callback: callback ?? "+12065550100" };
+      return { caller: caller ?? "Lucas Arango", callback: callback ?? PRACTICE_CALLBACK };
     }
 
     if (!caller) {
@@ -189,6 +245,7 @@ export class Desk {
   }
 
   private save(state: State): void {
+    this.callboard.update(state);
     const copy = structuredClone(state);
     this.writing = this.writing
       .then(() => this.board.write(copy))

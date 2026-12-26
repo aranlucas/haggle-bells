@@ -1,5 +1,6 @@
 import type { Slip } from "./audit.ts";
 import type { Haggle } from "./engine.ts";
+import type { ViewPost } from "./posts.ts";
 import { comparable } from "./quote.ts";
 import type { CallPlan, Fee, Line } from "./types.ts";
 
@@ -10,14 +11,20 @@ export interface View {
   title: string;
   live: boolean;
   linked: boolean;
+  /** The number shops are given to call the owner back. */
+  callback?: string;
   names: Record<string, string>;
-  phones: Record<string, { phone: string; source?: string }>;
+  phones: Record<string, { phone: string; source?: string; url?: string }>;
   plans: Pick<CallPlan, "id" | "businessId" | "kind" | "state" | "opening" | "task" | "note" | "leverage">[];
   /** Failed calls the owner may try once more. */
   retry: string[];
   record?: { businessId: string; kind: CallPlan["kind"]; lines: Line[]; slips: Slip[] };
   quotes: ViewQuote[];
   choice?: string;
+  /** What the callers pinned on the message board about this job. */
+  posts?: ViewPost[];
+  /** Where the whole message board can be read. */
+  boardUrl?: string;
 }
 
 /** The screen before there is a job. */
@@ -33,8 +40,9 @@ export function viewOf(haggle: Haggle, status: { live: boolean; linked: boolean 
   return {
     title: job.title,
     ...status,
+    callback: job.callback,
     names,
-    phones: Object.fromEntries(businesses.map(({ id, phone, source }) => [id, { phone, ...(source ? { source } : {}) }])),
+    phones: Object.fromEntries(businesses.map(({ id, phone, source, url }) => [id, { phone, ...(source ? { source } : {}), ...(url ? { url } : {}) }])),
     plans: plans.map(({ id, businessId, kind, state, opening, task, note, leverage }) => ({
       id, businessId, kind, state, opening, task, ...(note ? { note } : {}), ...(leverage ? { leverage } : {}),
     })),

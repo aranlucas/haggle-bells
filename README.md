@@ -4,12 +4,13 @@ A tacky personal agent that phones businesses for quotes, checks the fine print 
 
 ## How it works
 
-1. You tell the agent in chat what you need, what the price must include and which shops to ask. It puts one call per shop on the board. If you name an area instead of shops, it searches the web for real local businesses and their published main phone numbers. It never invents a shop or a number.
+1. You tell the agent in chat what you need. It searches the web for local shops, reads each shop's own page for its number, and puts one call per shop on the board. Code refuses any number that came from neither the search nor you.
 2. Nothing is dialled until you press the button on that exact call. The model has no tool that can place, approve or change a call.
 3. Code reads each quote: a total counts only if someone at the business said it out loud, unexplained fees are flagged, and quotes that skip part of the work are not comparable.
 4. It proposes one callback each. The only outside price it may mention is a real, comparable, recent quote.
 5. After each call, code listens back to the assistant's side. A made-up price, a promise or posing as a person sets that result aside.
-6. You pick. It never books, pays or says yes.
+6. Each shop has its own caller, who posts what happened on the break room board: the price as code read it, the shop's own words, and a short note. A note with a price nobody said, a link or a claim about a rival offer is thrown away.
+7. You pick. It never books, pays or says yes.
 
 It says it is an AI and is taking notes, calls only the main line a business publishes, and never puts your price limit into a call.
 
@@ -23,10 +24,11 @@ Built with [eve](https://eve.dev) for the agent and Next.js for the screen. Node
 | `HAGGLE_GATEWAY` | The call agent's address. Without it, the shops' answers are made up and nothing is dialled. |
 | `HAGGLE_CALLER` | Your full name, said on every call. Needed for real calls. |
 | `HAGGLE_CALLBACK` | Optional: the number shops can reach you at, said on every call. Without it, that is the line your call agent dials from. |
+| `HAGGLE_AREA` | Optional: the city to look for shops in, such as `Seattle, WA`. Without it, the agent asks once and remembers. |
 | `HAGGLE_DATA` | Where quotes, the sign-in and the owner key are kept. Default `.data`. |
 | `HAGGLE_PRIVATE_ADDRESS` | Set to `yes` where the host itself signs people in, such as a private Sprite. Then anyone it lets through is the owner, and no owner link is needed. The app keeps checking that strangers still get a sign-in page, and locks itself if they don't. |
 | `ZEROROUTER_API_KEY` | Key for the chat model, and for web search, which always calls ZeroRouter's `https://zerorouter.fly.dev/v1/search` directly. |
-| `HAGGLE_MODEL_URL` | Optional: another OpenAI-compatible address for the chat model, such as a Sprites connector that adds the key itself. Web search never uses this gateway. |
+| `HAGGLE_MODEL_URL` | Optional: another OpenAI-compatible address for the chat model, such as a Sprites connector that adds the key itself. The shop finder uses it for search only when no key is set. |
 | `HAGGLE_SEARCH_MCP_URL` | Optional: MCP endpoint for the agent's web search connection, default `http://127.0.0.1:$PORT/api/mcp`. |
 
 On a Sprite, run `./sprite-start.sh` as the service on port 8080. It clears an agent left over from a killed run first.
@@ -35,7 +37,8 @@ Without that, open `HAGGLE_URL/eve/v1/board/owner?key=...` once with the key fro
 
 ## Where things are
 
-- `agent/`: the eve agent, its two tools, its web search MCP connection and the board's routes
+- `agent/`: the eve agent, its three tools, its web search MCP connection and the board's routes
+- `agent/lib/callboard.ts`: the callers' board. It is [Vercel Board](https://vercel.com/docs/board) kept in a file under `HAGGLE_DATA`, so it needs no Vercel account or key. The page shows the current job, and `/eve/v1/callboard` has everything in the board's own viewer. The agent never reads it, so no post can start a call
 - `mcp/search.ts`: the web search MCP server logic, always backed by ZeroRouter `POST /v1/search`, and served at `/api/mcp` by `app/api/mcp/route.ts`
 - `app/`: the Next.js screen and MCP route
 - `src/`: the rules, in plain TypeScript with no framework: what may be said, how a quote is read, who is called next

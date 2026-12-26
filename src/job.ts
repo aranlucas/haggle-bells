@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
+import { PlanError } from "./plan.ts";
 import type { Business, Job, ScopeItem } from "./types.ts";
 
 const line = (max: number) => z.string().trim().min(2).max(max).regex(/^[^\r\n]*$/, "Use one line.");
@@ -13,10 +14,8 @@ export const haggleInput = z.object({
   most_i_would_pay: z.number().positive().max(100_000).optional().describe("Only if the owner said it. Kept private and never used in a call."),
   shops: z.array(z.object({
     name: line(60),
-    phone: z.string().regex(/^\+1\d{10}$/, "Use +1 and ten digits."),
-    number_from: line(120).describe("Where the number came from: the owner, or the business's own page."),
-    is_published_business_line: z.literal(true).describe("True only for a business's published main line. Never a cell phone or a private person."),
-  })).min(1).max(5),
+    phone: z.string().regex(/^\+1\d{10}$/, "Use +1 and ten digits.").describe("Exactly as find_shops returned it, or as the owner typed it."),
+  })).min(1).max(5).describe("Two or three is best."),
 });
 
 export type HaggleInput = z.infer<typeof haggleInput>;
@@ -33,7 +32,10 @@ function items(labels: string[]): ScopeItem[] {
   });
 }
 
-export function jobFrom(input: HaggleInput, owner: Pick<Job, "caller" | "callback" | "line">): { job: Job; businesses: Business[] } {
+/** Where a number came from, or nothing if nobody can say. */
+export type Vouch = (phone: string) => { source: string; url?: string } | undefined;
+
+export function jobFrom(input: HaggleInput, owner: Pick<Job, "caller" | "callback" | "line">, vouch: Vouch): { job: Job; businesses: Business[] } {
   return {
     job: {
       id: randomUUID().slice(0, 8),
@@ -44,12 +46,15 @@ export function jobFrom(input: HaggleInput, owner: Pick<Job, "caller" | "callbac
       ...owner,
       ...(input.most_i_would_pay === undefined ? {} : { ceiling: Math.round(input.most_i_would_pay * 100) }),
     },
-    businesses: input.shops.map((shop, index) => ({
-      id: `shop${index + 1}`,
-      name: shop.name,
-      phone: shop.phone,
-      line: "business_main",
-      source: shop.number_from,
-    })),
+    businesses: input.shops.map(({ name, phone }, index) => {
+      const known = vouch(phone);
+
+      // The model may not bring in a number of its own: it has to come from the search or the owner.
+      if (!known) {
+        throw new PlanError(`${name}: that number came from neither a search nor the owner. Use find_shops, or ask the owner for it.`);
+      }
+
+      return { id: `shop${index + 1}`, name, phone, line: "business_main", ...known };
+    }),
   };
 }

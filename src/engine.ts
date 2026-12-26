@@ -17,6 +17,8 @@ export interface State {
 
 export class NotAllowed extends Error {}
 
+const HUNG_UP = "You hung up this call, so nothing said on it counts.";
+
 /**
  * Runs the haggle. It proposes calls and waits: nothing is dialled without an approval for that
  * exact plan, one call runs at a time, and each business hears from us twice at most.
@@ -26,6 +28,8 @@ export class Haggle {
   private readonly caller: Caller;
   private readonly now: () => Date;
   private readonly changed: (state: State) => void;
+  /** The call on the phone now, so the owner can hang it up. */
+  private hangUps = new Map<string, AbortController>();
 
   constructor(state: State, caller: Caller, options: { now?: () => Date; changed?: (state: State) => void } = {}) {
     this.state = state;
@@ -65,19 +69,24 @@ export class Haggle {
     plan.state = "calling";
     this.state.records.push(record);
     this.changed(this.state);
+    const hangUp = new AbortController();
+    this.hangUps.set(planId, hangUp);
 
     try {
       const result = await this.caller.call(plan, business, (line) => {
         record.lines.push(line);
         this.changed(this.state);
-      }, this.state.job);
+      }, this.state.job, hangUp.signal);
 
       record.lines = result.lines;
       record.reached = result.reached;
       record.slips = auditCall(plan, result.lines);
-      plan.state = result.reached ? "done" : "failed";
+      plan.state = result.reached && !hangUp.signal.aborted ? "done" : "failed";
 
-      if (!result.reached) {
+      if (hangUp.signal.aborted) {
+        // Half a call is not a quote, so nothing said on it counts.
+        plan.note = HUNG_UP;
+      } else if (!result.reached) {
         plan.note = "Nobody picked up.";
       } else if (record.slips.length) {
         // A price won with a slip was not won honestly, so it does not count.
@@ -87,11 +96,24 @@ export class Haggle {
       }
     } catch (error) {
       plan.state = "failed";
-      plan.note = error instanceof Error ? error.message : "The call failed.";
+      plan.note = hangUp.signal.aborted ? HUNG_UP : error instanceof Error ? error.message : "The call failed.";
+    } finally {
+      this.hangUps.delete(planId);
     }
 
     this.next();
     this.changed(this.state);
+  }
+
+  /** Ends the call on the phone now. Only the owner's button does this. */
+  hangUp(planId: string): void {
+    const hangUp = this.hangUps.get(planId);
+
+    if (this.plan(planId).state !== "calling" || !hangUp) {
+      throw new NotAllowed("That call is not on the phone.");
+    }
+
+    hangUp.abort();
   }
 
   skip(planId: string): void {

@@ -4,6 +4,7 @@ import { useEveAgent } from "eve/react";
 import { useState } from "react";
 
 const STEPS: Record<string, string> = {
+  find_shops: "Looking for shops near you",
   plan_haggle: "Putting the job on the board",
   read_board: "Reading the board",
   "web-search__web_search": "Searching the web",
@@ -44,7 +45,7 @@ export function Chat({ onChange }: { readonly onChange: () => void }) {
         }}
       >
         <label htmlFor="say" className="hidden">Message</label>
-        <input id="say" value={text} onChange={(event) => setText(event.target.value)} placeholder="I need brake pads installed. Ask these shops…" autoComplete="off" />
+        <input id="say" value={text} onChange={(event) => setText(event.target.value)} placeholder="What do you need priced? I'll find the shops." autoComplete="off" />
         <button type="submit" disabled={busy}>{busy ? "Thinking" : "Send"}</button>
       </form>
     </section>

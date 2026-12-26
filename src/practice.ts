@@ -15,6 +15,9 @@ export const brakeExtras: NonNullable<Job["extras"]> = [
   { key: "warranty", label: "the warranty on parts and labor" },
 ];
 
+/** Stands in for the owner's own line. Real calls refuse it. */
+export const PRACTICE_CALLBACK = "+12065550100";
+
 /** Everything below is made up. Numbers use the 555-01xx range set aside for fiction. */
 export const practiceJob: Job = {
   id: "practice",
@@ -23,7 +26,7 @@ export const practiceJob: Job = {
   scope: brakeScope,
   extras: brakeExtras,
   caller: "Lucas Arango",
-  callback: "+12065550100",
+  callback: PRACTICE_CALLBACK,
   ceiling: 70_000,
 };
 
@@ -78,7 +81,7 @@ export class PracticeCaller implements Caller {
     this.pace = pace;
   }
 
-  async call(plan: CallPlan, business: Business, onLine: (line: Line) => void, job: Job): Promise<CallResult> {
+  async call(plan: CallPlan, business: Business, onLine: (line: Line) => void, job: Job, signal?: AbortSignal): Promise<CallResult> {
     // The made-up shops have their own lines. Any other shop borrows one, picked by its number.
     const all = Object.values(scripts) as [Script, ...Script[]];
     const known = scripts[business.id];
@@ -88,6 +91,10 @@ export class PracticeCaller implements Caller {
     const say: Say = async (speaker, text) => {
       if (this.pace) {
         await new Promise((resolve) => setTimeout(resolve, this.pace));
+      }
+
+      if (signal?.aborted) {
+        throw new Error("The pretend call was hung up.");
       }
 
       lines.push({ speaker, text });

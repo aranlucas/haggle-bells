@@ -30,6 +30,8 @@ export interface Business {
   line: "business_main" | "mobile" | "unknown";
   /** Where the number came from, shown to the owner before they approve a call. */
   source?: string;
+  /** The page it was found on, if it was found on the web. */
+  url?: string;
 }
 
 export interface Line { speaker: "agent" | "business"; text: string }
@@ -79,5 +81,6 @@ export interface CallResult {
 }
 
 export interface Caller {
-  call(plan: CallPlan, business: Business, onLine: (line: Line) => void, job: Job): Promise<CallResult>;
+  /** `signal` aborts when the owner hangs up. The caller ends the call and still returns or throws. */
+  call(plan: CallPlan, business: Business, onLine: (line: Line) => void, job: Job, signal?: AbortSignal): Promise<CallResult>;
 }
