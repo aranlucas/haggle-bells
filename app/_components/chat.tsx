@@ -3,7 +3,12 @@
 import { useEveAgent } from "eve/react";
 import { useState } from "react";
 
-const STEPS: Record<string, string> = { plan_haggle: "Putting the job on the board", read_board: "Reading the board" };
+const STEPS: Record<string, string> = {
+  plan_haggle: "Putting the job on the board",
+  read_board: "Reading the board",
+  "web-search__web_search": "Searching the web",
+  eve__search: "Looking up a tool",
+};
 
 export function Chat({ onChange }: { readonly onChange: () => void }) {
   const agent = useEveAgent({ onFinish: onChange });
