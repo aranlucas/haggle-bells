@@ -1,4 +1,4 @@
-import type { Business, Caller, CallPlan, CallResult, Line } from "./types.ts";
+import type { Business, Caller, CallPlan, CallResult, Job, Line } from "./types.ts";
 
 interface CallLog {
   call_id: string;
@@ -15,8 +15,6 @@ export interface DigitsOptions {
   origin: string;
   /** Returns a fresh access token. It is asked for before every request, since tokens are short-lived. */
   token: () => Promise<string>;
-  /** The line the calls must come from; the gateway refuses if it has changed. */
-  expectedLine?: string;
   maxSeconds?: number;
   retryMs?: number;
   fetch?: typeof fetch;
@@ -30,7 +28,18 @@ export class DigitsCaller implements Caller {
     this.options = options;
   }
 
-  async call(plan: CallPlan, business: Business, onLine?: (line: Line) => void): Promise<CallResult> {
+  /** The number calls come from. Reading it dials nobody. */
+  async line(): Promise<string> {
+    const { lines } = await this.request<{ lines: { phone_number: string }[] }>("/v1/lines");
+
+    if (!lines[0]) {
+      throw new Error("The call agent has no phone line.");
+    }
+
+    return lines[0].phone_number;
+  }
+
+  async call(plan: CallPlan, business: Business, onLine: (line: Line) => void, job: Pick<Job, "line">): Promise<CallResult> {
     // The plan's id is the duplicate guard: repeating this request can never dial twice.
     const created = await this.request<{ call_id: string }>("/v1/calls", {
       phone_number: business.phone,
@@ -38,7 +47,8 @@ export class DigitsCaller implements Caller {
       task: plan.task,
       max_ai_seconds: this.options.maxSeconds ?? 420,
       idempotency_key: `haggle-bells-${plan.id}`,
-      ...(this.options.expectedLine ? { expected_line: this.options.expectedLine } : {}),
+      // The gateway refuses before dialling if the line changed since the job was planned.
+      ...(job.line ? { expected_line: job.line } : {}),
     });
 
     let shown = 0;
@@ -63,7 +73,7 @@ export class DigitsCaller implements Caller {
       const lines = log.transcripts.map(toLine);
 
       for (const line of lines.slice(shown)) {
-        onLine?.(line);
+        onLine(line);
       }
 
       shown = Math.max(shown, lines.length);

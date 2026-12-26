@@ -70,7 +70,7 @@ export class Haggle {
       const result = await this.caller.call(plan, business, (line) => {
         record.lines.push(line);
         this.changed(this.state);
-      });
+      }, this.state.job);
 
       record.lines = result.lines;
       record.reached = result.reached;

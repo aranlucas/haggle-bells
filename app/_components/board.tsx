@@ -1,0 +1,188 @@
+"use client";
+
+import { useState, type ReactNode } from "react";
+import { dollars } from "../../src/money.ts";
+import type { View, ViewQuote } from "../../src/view.ts";
+import { sweater } from "./sweater.ts";
+
+export type Act = (action: "approve" | "skip" | "retry" | "choose" | "signin", data: Record<string, string>) => Promise<void>;
+
+function cheapest(view: View) {
+  return view.quotes.filter((quote) => quote.usable).sort((a, b) => (a.total ?? 0) - (b.total ?? 0))[0];
+}
+
+/** A button that waits for its action and shows a refusal beside it. */
+export function Do({ run, quiet, children, id }: { readonly run: () => Promise<void>; readonly quiet?: boolean; readonly children: ReactNode; readonly id?: string }) {
+  const [busy, setBusy] = useState(false);
+  const [trouble, setTrouble] = useState("");
+
+  return (
+    <>
+      <button
+        type="button"
+        id={id}
+        className={quiet ? "quiet" : undefined}
+        disabled={busy}
+        onClick={() => {
+          setBusy(true);
+          setTrouble("");
+          run().catch((error: unknown) => setTrouble(error instanceof Error ? error.message : "That did not work.")).finally(() => setBusy(false));
+        }}
+      >
+        {children}
+      </button>
+      {trouble ? <p className="trouble" role="alert">{trouble}</p> : null}
+    </>
+  );
+}
+
+export function Hero({ view }: { readonly view: View }) {
+  const top = cheapest(view);
+  const saved = top?.total === undefined ? 0 : Math.min(...view.quotes.map((quote) => quote.first ?? Infinity)) - top.total;
+  const note = !top ? "no quotes yet" : saved > 0 ? `haggled ${dollars(saved)} off` : "best so far";
+
+  return (
+    <header>
+      <h1>Haggle Bells</h1>
+      <p>{view.live ? view.title || "Tell me what you need priced." : `Practice mode: made-up answers, no real calls.${view.title ? ` ${view.title}.` : ""}`}</p>
+      {/* The drawing is built from our own shapes, and its two texts are escaped. */}
+      <div id="sweater" dangerouslySetInnerHTML={{ __html: sweater(top?.total === undefined ? "$???" : dollars(top.total), note) }} />
+    </header>
+  );
+}
+
+function Next({ view, act }: { readonly view: View; readonly act: Act }) {
+  const calling = view.plans.find((plan) => plan.state === "calling");
+  const plan = view.plans.find((candidate) => candidate.state === "waiting");
+  const troubled = view.plans.filter((candidate) => candidate.note).at(-1);
+  const picked = view.quotes.find((quote) => quote.businessId === view.choice);
+  const name = (id: string) => view.names[id] ?? "the shop";
+  let title: string;
+  let body: ReactNode;
+
+  if (!view.linked) {
+    title = "Link your call agent";
+    body = (
+      <>
+        <p>You sign in on your call agent's own page and approve Haggle Bells there. No call starts from this.</p>
+        <Do run={() => act("signin", {})}>Sign in</Do>
+      </>
+    );
+  } else if (calling) {
+    title = `Talking to ${name(calling.businessId)}`;
+    body = <p>{view.live ? "If it needs you, the question shows up on your call agent's Calls page." : "The next call waits for you."}</p>;
+  } else if (plan) {
+    const shop = view.phones[plan.businessId];
+    title = `${plan.kind === "bargain" ? "Call back" : "Call"} ${name(plan.businessId)}?`;
+    body = (
+      <>
+        <p>
+          {plan.kind === "quote"
+            ? "It asks for the full price and what's included."
+            : plan.leverage
+              ? `It may use one real price: ${dollars(plan.leverage.cents)} from ${name(plan.leverage.fromBusinessId)}, without naming them.`
+              : "They're the cheapest so far, so it just asks nicely. It has no lower price to mention."}
+        </p>
+        <p>
+          <b>{shop?.phone}</b>
+          {shop?.source ? <> from {shop.source}</> : null}
+        </p>
+        <blockquote>{plan.opening}</blockquote>
+        <details>
+          <summary>Everything it's told</summary>
+          <pre>{plan.task}</pre>
+        </details>
+        <div className="row">
+          <Do id="go" key={plan.id} run={() => act("approve", { id: plan.id, opening: plan.opening, task: plan.task })}>
+            {view.live ? "Place this real call" : "Place practice call"}
+          </Do>
+          <Do quiet run={() => act("skip", { id: plan.id })}>Skip</Do>
+        </div>
+      </>
+    );
+  } else if (picked) {
+    title = `${picked.name} at ${dollars(picked.total ?? 0)}`;
+    body = <p>That's your pick. Nothing is booked: calling back to say yes is yours to do.</p>;
+  } else if (view.plans.length === 0) {
+    title = "What are we haggling for?";
+    body = <p>Tell Haggle Bells what you need and which shops to ask. Each call shows up here for your OK.</p>;
+  } else {
+    title = cheapest(view) ? "Your turn to pick" : "No usable quotes";
+    body = <p>{cheapest(view) ? "Every call is done. Choose a quote below, or walk away." : "None of the calls ended with a full price."}</p>;
+  }
+
+  return (
+    <section aria-live="polite">
+      <h2 id="ask-title">{title}</h2>
+      {body}
+      {troubled && !calling ? (
+        <>
+          <p className="note">{name(troubled.businessId)}: {troubled.note}</p>
+          {view.retry.includes(troubled.id) ? <Do quiet run={() => act("retry", { id: troubled.id })}>Try them once more</Do> : null}
+        </>
+      ) : null}
+    </section>
+  );
+}
+
+function Call({ view }: { readonly view: View }) {
+  const { record } = view;
+  const name = record ? (view.names[record.businessId] ?? "The shop") : "";
+
+  return (
+    <section>
+      <h2>{record ? `${record.kind === "bargain" ? "Callback to" : "Call to"} ${name}` : "The call"}</h2>
+      <ol className="talk" id="call">
+        {record?.lines.map((line, index) => (
+          <li key={index} className={line.speaker === "agent" ? "ours" : undefined}>
+            <b>{line.speaker === "agent" ? "Haggle Bells" : name}</b>
+            {line.text}
+          </li>
+        ))}
+        {record?.lines.length ? null : <li>{record ? "Ringing." : "Nobody has been called yet. The conversation shows up here as it happens."}</li>}
+        {record?.slips.map((slip, index) => <li key={`slip${index}`} className="trouble">Rule broken: {slip.why}</li>)}
+      </ol>
+    </section>
+  );
+}
+
+function Quote({ quote, most, done, picked, act }: { readonly quote: ViewQuote; readonly most: number; readonly done: boolean; readonly picked: boolean; readonly act: Act }) {
+  const dropped = quote.first !== undefined && quote.total !== undefined && quote.first > quote.total;
+
+  return (
+    <div className={`quote${picked ? " picked" : ""}`}>
+      <h3>{quote.name}</h3>
+      <div className="price">
+        <strong>{quote.total === undefined ? "No total" : dollars(quote.total)}</strong>
+        {dropped ? <span>was {dollars(quote.first ?? 0)}</span> : null}
+      </div>
+      <div className="bar"><i style={{ width: `${Math.round(((quote.total ?? 0) / most) * 100)}%` }} /></div>
+      <ul>
+        {(quote.problems.length ? quote.problems : ["Covers all the work, and the price adds up."]).map((text) => <li key={text}>{text}</li>)}
+        {quote.extras.map(([label, said]) => <li key={label}>{label.charAt(0).toUpperCase() + label.slice(1)}: {said}</li>)}
+      </ul>
+      {done && quote.usable && !picked ? <Do quiet run={() => act("choose", { businessId: quote.businessId })}>Pick this one</Do> : null}
+    </div>
+  );
+}
+
+export function Board({ view, act }: { readonly view: View; readonly act: Act }) {
+  const most = Math.max(1, ...view.quotes.map((quote) => Math.max(quote.first ?? 0, quote.total ?? 0)));
+  const done = !view.plans.some((plan) => plan.state === "waiting" || plan.state === "calling");
+
+  return (
+    <>
+      <Next view={view} act={act} />
+      <Call view={view} />
+      <section className="wide">
+        <h2>Quotes so far</h2>
+        <div id="quotes">
+          {view.quotes.length ? null : <p>Quotes appear after the first call.</p>}
+          {view.quotes.map((quote) => (
+            <Quote key={quote.businessId} quote={quote} most={most} done={done} picked={view.choice === quote.businessId} act={act} />
+          ))}
+        </div>
+      </section>
+    </>
+  );
+}

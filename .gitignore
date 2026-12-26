@@ -1,6 +1,12 @@
 node_modules
-dist
 dist-preview
-data
+.data
 .env*
+.eve
+.next
+.output
+.nitro
+.vercel
+*.tsbuildinfo
+next-env.d.ts
 *.local.json
