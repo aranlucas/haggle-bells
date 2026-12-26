@@ -11,11 +11,21 @@ A tacky personal agent that phones businesses for quotes, checks the fine print 
 5. After each call, code listens back to the assistant's side. A made-up price, a promise or posing as a person sets that result aside.
 6. You pick. It never books, pays or says yes.
 
-It says it is an AI and is taking notes, calls business landlines only, and never puts your price limit into a call.
+It says it is an AI and is taking notes, calls only the main line a business publishes, and never puts your price limit into a call.
 
 ## Run
 
-Node 22.18 or newer. `npm ci`, then `npm run check` for types and tests. `npm run build:preview` writes the practice screen to `dist/`; its businesses are made up and nothing is dialled.
+Node 22.18 or newer. `npm ci`, then `npm run check` for types and tests, `npm run build` and `npm start`.
+
+| Setting | Meaning |
+| --- | --- |
+| `HAGGLE_URL` | This agent's own public address. Needed for sign-in. |
+| `HAGGLE_GATEWAY` | The call agent's address. Without it, the shops are made up and nothing is dialled. |
+| `HAGGLE_JOB` | A JSON file with the `job` and `businesses`. Needed for real calls. Name it `*.local.json` to keep it out of git. |
+| `HAGGLE_LINE` | Optional: refuse to call if the outgoing line has changed. |
+| `HAGGLE_DATA` | Where quotes, the sign-in and the owner key are kept. Default `data`. |
+
+Open `HAGGLE_URL/owner?key=...` once with the key from `data/owner.json`. Nobody else can see or do anything. `npm run build:preview` writes a practice page that runs with no server.
 
 ## What is older work
 
@@ -23,5 +33,5 @@ Real calls go through the owner's existing DIGITS call agent, a separate project
 
 ## Not done yet
 
-- Signing in to the call agent, and a real call
+- A real sign-in and a real call: both are tested only against a stand-in
 - Running on a Sprite, with a connector

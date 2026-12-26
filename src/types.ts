@@ -10,6 +10,8 @@ export interface Job {
   /** What the assistant asks for, in words a business would understand. */
   request: string;
   scope: ScopeItem[];
+  /** Prices worth hearing that are not part of the total, e.g. what it costs if more is worn. */
+  extras?: ScopeItem[];
   /** The first name the assistant may give. */
   caller: string;
   /** Private: the most the owner would pay. It must never reach a call. */
@@ -20,8 +22,8 @@ export interface Business {
   id: string;
   name: string;
   phone: string;
-  /** Only a number known to be a business landline may be called by an AI voice. */
-  line: "business_landline" | "mobile" | "unknown";
+  /** An AI voice may only call the main line a business publishes, never a mobile or a number of unknown origin. */
+  line: "business_main" | "mobile" | "unknown";
 }
 
 export interface Line { speaker: "agent" | "business"; text: string }
@@ -37,6 +39,8 @@ export interface Quote {
   base?: Cents;
   fees: Fee[];
   includes: Record<string, "yes" | "no" | "unknown">;
+  /** Extra prices in their words, by label. */
+  extras: Record<string, string>;
   problems: Problem[];
   /** The business's own words that back the total. */
   proof?: string;

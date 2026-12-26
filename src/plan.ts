@@ -24,8 +24,8 @@ export function checkBusiness(business: Business): void {
     throw new PlanError(`${business.name}: that is a paid number.`);
   }
 
-  if (business.line !== "business_landline") {
-    throw new PlanError(`${business.name}: an AI voice may only call a known business landline.`);
+  if (business.line !== "business_main") {
+    throw new PlanError(`${business.name}: an AI voice may only call a business's published main line.`);
   }
 }
 
@@ -73,6 +73,9 @@ export function planQuote(job: Job, business: Business, id: string): CallPlan {
     task: [
       `Get a price from ${business.name} for ${job.request}.`,
       `Ask for the full total with every fee and tax, what the base price is, and what each fee is. Then ask whether the total includes each of these:\n${list(job.scope.map((s) => s.label))}`,
+      ...(job.extras?.length
+        ? [`Also ask what each of these would cost, and record the answer in their words:\n${list(job.extras.map((extra) => `${extra.label} (record as price_${extra.key})`))}`]
+        : []),
       `Record total_price, base_price, fees and earliest_time only as they say them. Record ${job.scope.map((s) => `includes_${s.key}`).join(", ")} as "yes" or "no".`,
       "Read the total back once and wait for them to confirm it.",
       `Rules:\n${list(RULES)}`,

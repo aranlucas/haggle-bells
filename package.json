@@ -6,7 +6,9 @@
   "description": "A tacky personal agent that phones businesses for quotes, checks the fine print and bargains with the truth.",
   "scripts": {
     "check": "tsc && node --test 'test/*.test.ts'",
-    "build:preview": "node web/build.mjs"
+    "build": "node web/build.mjs",
+    "build:preview": "node web/build.mjs --preview",
+    "start": "node src/server.ts"
   },
   "engines": {
     "node": ">=22.18"

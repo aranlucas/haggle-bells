@@ -106,6 +106,25 @@ export class Haggle {
     this.changed(this.state);
   }
 
+  /** One more try when nobody picked up. It is a new plan, so it needs its own approval. */
+  retry(planId: string): void {
+    const plan = this.plan(planId);
+
+    if (plan.state !== "failed" || plan.id.endsWith("-again")) {
+      throw new NotAllowed("That call cannot be tried again.");
+    }
+
+    const { note: _, ...rest } = plan;
+    const id = `${plan.id}-again`;
+
+    if (this.state.plans.some((other) => other.id === id)) {
+      throw new NotAllowed("That call was already tried again.");
+    }
+
+    this.state.plans.push({ ...rest, id, state: "waiting" });
+    this.changed(this.state);
+  }
+
   /** Marks the owner's pick. It books nothing and calls nobody. */
   choose(businessId: string): void {
     if (!this.current().some((quote) => quote.businessId === businessId && comparable(quote, this.now()))) {
@@ -144,12 +163,12 @@ export class Haggle {
           ? []
           : before.problems.filter((problem) => problem.text.includes(item.label)),
       );
-      this.state.quotes.push({ ...before, includes, problems: [...cleared, ...open], callId: quote.callId });
+      this.state.quotes.push({ ...before, extras: { ...before.extras, ...quote.extras }, includes, problems: [...cleared, ...open], callId: quote.callId });
 
       return;
     }
 
-    this.state.quotes.push(quote);
+    this.state.quotes.push({ ...quote, extras: { ...before?.extras, ...quote.extras } });
   }
 
   private next(): void {

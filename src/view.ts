@@ -1,0 +1,52 @@
+import type { Slip } from "./audit.ts";
+import type { Haggle } from "./engine.ts";
+import { comparable } from "./quote.ts";
+import type { CallPlan, Fee, Line } from "./types.ts";
+
+export interface ViewQuote { businessId: string; name: string; total?: number; first?: number; fees: Fee[]; extras: [string, string][]; problems: string[]; usable: boolean }
+
+/** Everything the screen shows, as plain data. The owner's price limit is deliberately not in it. */
+export interface View {
+  title: string;
+  live: boolean;
+  linked: boolean;
+  names: Record<string, string>;
+  plans: Pick<CallPlan, "id" | "businessId" | "kind" | "state" | "opening" | "task" | "note" | "leverage">[];
+  /** Failed calls the owner may try once more. */
+  retry: string[];
+  record?: { businessId: string; kind: CallPlan["kind"]; lines: Line[]; slips: Slip[] };
+  quotes: ViewQuote[];
+  choice?: string;
+}
+
+export function viewOf(haggle: Haggle, status: { live: boolean; linked: boolean }): View {
+  const { job, businesses, plans, records, choice } = haggle.state;
+  const names = Object.fromEntries(businesses.map((business) => [business.id, business.name]));
+  const record = records.at(-1);
+
+  return {
+    title: job.title,
+    ...status,
+    names,
+    plans: plans.map(({ id, businessId, kind, state, opening, task, note, leverage }) => ({
+      id, businessId, kind, state, opening, task, ...(note ? { note } : {}), ...(leverage ? { leverage } : {}),
+    })),
+    retry: plans.filter((plan) => plan.state === "failed" && !plan.id.endsWith("-again") && !plans.some((other) => other.id === `${plan.id}-again`)).map((plan) => plan.id),
+    ...(record ? { record: { businessId: record.businessId, kind: record.kind, lines: record.lines, slips: record.slips } } : {}),
+    quotes: haggle.current().map((quote) => {
+      const first = haggle.first(quote.businessId)?.total;
+
+      return {
+        businessId: quote.businessId,
+        name: names[quote.businessId] ?? "",
+        ...(quote.total === undefined ? {} : { total: quote.total }),
+        ...(first === undefined ? {} : { first }),
+        fees: quote.fees,
+        extras: Object.entries(quote.extras),
+        problems: quote.problems.map((problem) => problem.text),
+        usable: comparable(quote),
+      };
+    }),
+    ...(choice ? { choice } : {}),
+  };
+}

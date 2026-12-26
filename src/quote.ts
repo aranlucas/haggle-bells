@@ -85,6 +85,11 @@ export function readQuote(job: Job, business: Business, result: CallResult, now 
     ...(base === undefined ? {} : { base }),
     fees,
     includes,
+    extras: Object.fromEntries((job.extras ?? []).flatMap((extra) => {
+      const said = f[`price_${extra.key}`]?.trim();
+
+      return said ? [[extra.label, said]] : [];
+    })),
     problems,
     ...(heard ? { proof: heard.text } : {}),
     heardAt: now.toISOString(),

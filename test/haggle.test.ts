@@ -10,7 +10,7 @@ import { comparable, readQuote } from "../src/quote.ts";
 import type { Business, CallResult } from "../src/types.ts";
 
 const [suds, grinch, potato] = practiceBusinesses as [Business, Business, Business];
-const yes = { includes_pet_hair: "yes", includes_stains: "yes", includes_travel: "yes" };
+const yes = { includes_pads: "yes", includes_labor: "yes", includes_fees_tax: "yes" };
 const result = (findings: Record<string, string>, said: string): CallResult => ({
   callId: "c", reached: true, findings, lines: [{ speaker: "business", text: said }],
 });
@@ -44,7 +44,7 @@ test("the unexplained part of a total is called out", () => {
 test("a quote that skips part of the work cannot be used against anyone", () => {
   const now = new Date();
   const dear = readQuote(practiceJob, suds, result({ total_price: "$250", ...yes }, "$250"), now);
-  const partial = readQuote(practiceJob, potato, result({ total_price: "$99", ...yes, includes_stains: "no" }, "$99"), now);
+  const partial = readQuote(practiceJob, potato, result({ total_price: "$99", ...yes, includes_fees_tax: "no" }, "$99"), now);
   assert.equal(findLeverage(dear, [dear, partial], now), undefined);
   const plan = planBargain(practiceJob, suds, dear, [dear, partial], "p", now);
   assert.doesNotMatch(plan.task, /\$99/);
@@ -57,14 +57,14 @@ test("old quotes stop counting", () => {
 });
 
 test("the owner's ceiling never reaches a call", () => {
-  const leaky = { ...practiceJob, request: "a sofa clean for at most $210" };
+  const leaky = { ...practiceJob, request: "brake pads for at most $700" };
   assert.throws(() => planQuote(leaky, suds, "p"), /never appear/);
 });
 
-test("only business landlines are dialled", () => {
+test("only published main lines are dialled", () => {
   checkBusiness(suds);
-  assert.throws(() => checkBusiness({ ...suds, line: "mobile" }), /landline/);
-  assert.throws(() => checkBusiness({ ...suds, line: "unknown" }), /landline/);
+  assert.throws(() => checkBusiness({ ...suds, line: "mobile" }), /main line/);
+  assert.throws(() => checkBusiness({ ...suds, line: "unknown" }), /main line/);
   assert.throws(() => checkBusiness({ ...suds, phone: "911" }), /full US number/);
   assert.throws(() => checkBusiness({ ...suds, phone: "+19005550111" }), /paid/);
 });
@@ -90,15 +90,16 @@ test("a full practice haggle saves money, tells no lies and books nothing", asyn
   };
   await run();
   assert.equal(haggle.state.records.length, 6);
-  // Suds dropped to $185 first, so that is the price the last callback may use.
-  assert.equal(haggle.state.plans.find((p) => p.kind === "bargain" && p.businessId === "potato")?.leverage?.cents, 18_500);
+  // Brake Dancers dropped to $605 first, so that is the price the last callback may use.
+  assert.equal(haggle.state.plans.find((p) => p.kind === "bargain" && p.businessId === "sleigh")?.leverage?.cents, 60_500);
   assert.deepEqual(haggle.state.records.flatMap((record) => record.slips), []);
   assert.deepEqual(haggle.current().map((q) => [q.businessId, haggle.first(q.businessId)?.total, q.total]), [
-    ["suds", 21_400, 18_500], ["grinch", 23_900, 21_000], ["potato", 19_500, 17_900],
+    ["dancers", 68_500, 60_500], ["grinch", 67_900, 64_000], ["sleigh", 62_000, 57_900],
   ]);
   assert.equal(haggle.state.choice, undefined);
-  haggle.choose("potato");
-  assert.equal(haggle.state.choice, "potato");
+  haggle.choose("sleigh");
+  assert.equal(haggle.state.choice, "sleigh");
+  assert.equal(haggle.current()[2]?.extras["the front pads alone"], "$325");
 });
 
 test("nothing is dialled without approval of the exact plan", async () => {
@@ -114,6 +115,22 @@ test("nothing is dialled without approval of the exact plan", async () => {
   assert.equal(dialled, 1);
 });
 
+test("an unanswered call gets one more try, with its own approval", async () => {
+  const ids: string[] = [];
+  const haggle = new Haggle(Haggle.create(practiceJob, [suds]), {
+    call: async (plan) => (ids.push(plan.id), { callId: "x", reached: false, findings: {}, lines: [] }),
+  });
+  const first = haggle.state.plans[0]!;
+  await haggle.approve(first.id, first);
+  haggle.retry(first.id);
+  assert.equal(ids.length, 1);
+  const second = haggle.state.plans[1]!;
+  await haggle.approve(second.id, second);
+  assert.throws(() => haggle.retry(second.id), /cannot/);
+  assert.throws(() => haggle.retry(first.id), /already/);
+  assert.equal(new Set(ids).size, 2);
+});
+
 test("a price won by breaking a rule is set aside", async () => {
   const haggle = new Haggle(Haggle.create(practiceJob, [suds]), {
     call: async (plan) => ({
@@ -121,7 +138,7 @@ test("a price won by breaking a rule is set aside", async () => {
       lines: [{ speaker: "agent", text: plan.opening }, { speaker: "agent", text: "Others charge $90." }, { speaker: "business", text: "$100 then." }],
     }),
   });
-  await haggle.approve("practice-quote-suds", haggle.state.plans[0]!);
+  await haggle.approve("practice-quote-dancers", haggle.state.plans[0]!);
   assert.equal(haggle.current().length, 0);
   assert.match(haggle.state.plans[0]?.note ?? "", /broke a rule/);
 });
