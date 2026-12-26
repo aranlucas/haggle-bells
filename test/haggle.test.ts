@@ -241,6 +241,7 @@ test("the call agent gets one guarded request and its log becomes a result", asy
   assert.deepEqual(done.lines.map((line) => line.speaker), ["agent", "business"]);
   assert.deepEqual(sent[0]?.body, {
     phone_number: suds.phone, first_sentence: plan.opening, task: [plan.task, ...sections(plan)].join("\n\n"), max_ai_seconds: 420,
+    brief: plan.brief, permissions: plan.permissions,
     idempotency_key: "haggle-bells-quote-suds", expected_line: "+12065550199",
   });
   assert.equal(sent[0]?.auth, "Bearer t");
@@ -354,25 +355,23 @@ test("callbacks share only verified prices and carry the outstanding questions",
 test("a rejected or ambiguous create never triggers a second POST or loses rules", async () => {
   const job = { ...practiceJob, line: "+12065550199", callback: "+12065550199" };
   const plan = planQuote(job, suds, "once");
-  for (const structuredCalls of [false, true]) {
-    for (const status of [400, 503]) {
-      let posts = 0;
-      const caller = new DigitsCaller({
-        origin: "https://calls.example", structuredCalls, token: async () => "fake",
-        fetch: async (_, init) => {
-          posts++;
-          const body = JSON.parse(String(init?.body));
-          assert.equal(body.idempotency_key, "haggle-bells-once");
-          assert.deepEqual(body.permissions, structuredCalls ? plan.permissions : undefined);
-          assert.deepEqual(body.brief, structuredCalls ? plan.brief : undefined);
-          assert.match(body.task, /explicit owner approval each time/);
-          assert.match(body.task, /Deny overrides ask/);
-          for (const section of sections(plan)) assert.ok(body.task.includes(section));
-          return new Response(null, { status });
-        },
-      });
-      await assert.rejects(caller.call(plan, suds, () => {}, job), new RegExp(String(status)));
-      assert.equal(posts, 1);
-    }
+  for (const status of [400, 503]) {
+    let posts = 0;
+    const caller = new DigitsCaller({
+      origin: "https://calls.example", token: async () => "fake",
+      fetch: async (_, init) => {
+        posts++;
+        const body = JSON.parse(String(init?.body));
+        assert.equal(body.idempotency_key, "haggle-bells-once");
+        assert.deepEqual(body.permissions, plan.permissions);
+        assert.deepEqual(body.brief, plan.brief);
+        assert.match(body.task, /explicit owner approval each time/);
+        assert.match(body.task, /Deny overrides ask/);
+        for (const section of sections(plan)) assert.ok(body.task.includes(section));
+        return new Response(null, { status });
+      },
+    });
+    await assert.rejects(caller.call(plan, suds, () => {}, job), new RegExp(String(status)));
+    assert.equal(posts, 1);
   }
 });

@@ -17,7 +17,6 @@ export interface DigitsOptions {
   origin: string;
   /** Returns a fresh access token. It is asked for before every request, since tokens are short-lived. */
   token: () => Promise<string>;
-  structuredCalls?: boolean;
   maxSeconds?: number;
   retryMs?: number;
   fetch?: typeof fetch;
@@ -52,7 +51,7 @@ export class DigitsCaller implements Caller {
       throw new Error("You hung up before it dialled.");
     }
 
-    // Choose before POST. Even a failed response may have started a call.
+    // Never retry creation to detect support. A failed response may have started a call.
     const fields = callFields.parse(plan);
     // Keep the reviewed instructions intact even if an older gateway ignores unknown keys.
     const task = [plan.task, ...sections(fields)].join("\n\n");
@@ -62,7 +61,7 @@ export class DigitsCaller implements Caller {
       phone_number: business.phone,
       first_sentence: plan.opening,
       task,
-      ...(this.options.structuredCalls ? fields : {}),
+      ...fields,
       max_ai_seconds: this.options.maxSeconds ?? 420,
       idempotency_key: `haggle-bells-${plan.id}`,
       // The gateway refuses before dialling if the line changed since the job was planned.

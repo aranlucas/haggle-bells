@@ -126,7 +126,6 @@ async function start(): Promise<void> {
     env: {
       ...process.env,
       FAKE_WORLD: `http://127.0.0.1:${(server.address() as AddressInfo).port}`,
-      HAGGLE_STRUCTURED_CALLS: "yes",
       HAGGLE_URL: SELF, HAGGLE_GATEWAY: GATEWAY, HAGGLE_CALLER: "Lucas Arango", HAGGLE_DATA: path.join(directory, "data"), HAGGLE_PRIVATE_ADDRESS: "yes",
       HAGGLE_SEARCH_MCP_URL: search.url,
     },
