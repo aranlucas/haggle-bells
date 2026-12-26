@@ -12,6 +12,8 @@ export default defineTool({
     return {
       job: view.title || "none yet",
       practice: !view.live,
+      discussion: view.posts?.slice(-20).map(({ by, about, text }) => ({ by, about, text })),
+      reviewing: view.reviewing,
       calls: view.plans.map((plan) => ({ shop: view.names[plan.businessId], kind: plan.kind, state: plan.state, ...(plan.note ? { note: plan.note } : {}) })),
       quotes: view.quotes.map((quote) => ({
         shop: quote.name,

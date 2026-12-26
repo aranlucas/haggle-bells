@@ -81,14 +81,9 @@ export class Desk {
     const saved = await desk.board.read();
 
     if (saved) {
-      // A restart cannot tell how a running call ended, so it is never quietly dialled again.
-      for (const plan of saved.plans.filter((candidate) => candidate.state === "calling")) {
-        plan.state = "failed";
-        plan.note = "Haggle Bells restarted during this call. Check your call history.";
-      }
-
+      Haggle.resume(saved);
       desk.haggle = desk.run(saved);
-      desk.callboard.update(saved);
+      desk.callboard.update(desk.haggle);
     }
 
     return desk;
@@ -142,13 +137,15 @@ export class Desk {
       return emptyView(status);
     }
 
-    const posts = await this.callboard.posts(this.haggle.state.job.id).catch((error: unknown) => {
+    const current = this.haggle;
+    const posts = await this.callboard.posts(current.state.job.id).catch((error: unknown) => {
       console.error("Could not read the callers' board:", error);
 
-      return [];
+      return undefined;
     });
 
-    return { ...viewOf(this.haggle, status), posts, boardUrl: CALLBOARD };
+    return { ...viewOf(current, status), posts: posts ?? [], boardUrl: CALLBOARD,
+      ...(!posts || this.callboard.failed ? { boardError: "Board sync failed. Retry to update the crew’s plans." } : {}) };
   }
 
   /** Looks for shops near the owner. The place they name is remembered, so they only say it once. */
@@ -245,7 +242,7 @@ export class Desk {
   }
 
   private save(state: State): void {
-    this.callboard.update(state);
+    if (this.haggle?.state === state) this.callboard.update(this.haggle);
     const copy = structuredClone(state);
     this.writing = this.writing
       .then(() => this.board.write(copy))

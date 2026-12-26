@@ -5,9 +5,9 @@ A tacky personal agent that phones businesses for quotes, checks the fine print 
 ## How it works
 
 1. You tell the agent in chat what you need. It searches the web for local shops, reads each shop's own page for its number, and puts one call per shop on the board. Code refuses any number that came from neither the search nor you.
-2. Nothing is dialled until you press the button on that exact call. The model has no tool that can place, approve or change a call.
+2. Approve one shop or the displayed first round. The server checks every number and script before dialing, then calls one shop at a time. Drop a queued shop to skip it. Hanging up cancels the remaining queue. A restart discards pending approvals. The model has no tool that can place, approve or change a call.
 3. Code reads each quote: a total counts only if someone at the business said it out loud, unexplained fees are flagged, and quotes that skip part of the work are not comparable.
-4. It proposes one callback each. The only outside price it may mention is a real, comparable, recent quote.
+4. A failed transfer or missing total leaves a retry available and the crew moves on. Only shops with a price get a proposed bargaining callback. Each callback needs separate approval. The only outside price it may mention is a real, comparable, recent quote.
 5. After each call, code listens back to the assistant's side. A made-up price, a promise or posing as a person sets that result aside.
 6. Each shop has its own caller, who posts what happened on the break room board: the price as code read it, the shop's own words, and a short note. A note with a price nobody said, a link or a claim about a rival offer is thrown away.
 7. You pick. It never books, pays or says yes.
@@ -38,7 +38,7 @@ Without that, open `HAGGLE_URL/eve/v1/board/owner?key=...` once with the key fro
 ## Where things are
 
 - `agent/`: the eve agent, its three tools, its web search MCP connection and the board's routes
-- `agent/lib/callboard.ts`: the callers' board. It is [Vercel Board](https://vercel.com/docs/board) kept in a file under `HAGGLE_DATA`, so it needs no Vercel account or key. The page shows the current job, and `/eve/v1/callboard` has everything in the board's own viewer. The agent never reads it, so no post can start a call
+- `agent/lib/callboard.ts`: the callers' board. It is [Vercel Board](https://vercel.com/docs/board) kept in a file under `HAGGLE_DATA`, so it needs no Vercel account or key. The page shows the current job, and `/eve/v1/callboard` has everything in the board's own viewer. The agent reads the discussion through `read_board`. Posts cannot start a call
 - `mcp/search.ts`: the web search MCP server logic, always backed by ZeroRouter `POST /v1/search`, and served at `/api/mcp` by `app/api/mcp/route.ts`
 - `app/`: the Next.js screen and MCP route
 - `src/`: the rules, in plain TypeScript with no framework: what may be said, how a quote is read, who is called next
@@ -54,7 +54,12 @@ Two of the owner's projects from before Hack-mas helped:
 
 Everything in this repository was written during Hack-mas.
 
-## Not done yet
+## Working with the crew
 
-- A real sign-in and a real call: both are tested only against stand-ins
-- Running on a Sprite, with a connector
+Once the chat has found shops, the break room opens for that job. Post a question, reply to a report, or start a message with an assigned elf’s name, such as `@Tinsel`. The crew sees the discussion, including any information you type. An answering elf uses the configured model. Notes never become phone instructions or proof of a price.
+
+Choose **Keep rival prices private** when posting to remove rival offers from the remaining callback scripts. Choose **Ask to match verified prices** to allow sharing again. The latest choice applies to the whole job and survives a restart. Calls in progress are unchanged. A revised script needs a fresh approval.
+
+Vercel Board stores the conversation in `calls` or `practice`. The elf with a qualifying lower price creates a task in the corresponding `reviews` subchannel. The other elf claims that task, reads the thread, marks the source report with an eyes reaction and replies with a plan. The completed task references the report ID. Before dialing, the engine checks the actual quote and the exact script the owner approved. **Open Vercel Board** shows the underlying threads and tasks.
+
+Use the running Next.js app for collaboration. The standalone HTML preview keeps notes only in the tab and has no Vercel Board backend or model.

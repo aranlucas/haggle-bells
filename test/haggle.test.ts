@@ -328,3 +328,45 @@ test("a call that never reached a price gets a short post", async () => {
   assert.equal(post?.headline, "No firm price yet");
   assert.equal(post.points.length, 1);
 });
+
+function round(haggle: Haggle) {
+  return haggle.state.plans.map(({ id, opening, task, businessId }) =>
+    ({ id, opening, task, phone: haggle.state.businesses.find(b => b.id === businessId)!.phone }));
+}
+
+test("the crew moves past a failed transfer and only proposes bargaining with shops that quoted", async () => {
+  const calls: string[] = [];
+  const haggle = new Haggle(Haggle.create(practiceJob, practiceBusinesses), {
+    async call(plan, shop) {
+      calls.push(shop.id);
+      if (shop === suds) return result({}, "Transferring you now. The extension is unavailable.");
+      if (shop === grinch) return { ...result({}, ""), reached: false, lines: [] };
+      return result({ total_price: "$420", ...yes }, "$420 including tax and labor.");
+    },
+  });
+  const reviewed = round(haggle);
+  await assert.rejects(haggle.collect(reviewed.map((p,i) => i === 2 ? { ...p, phone: suds.phone } : p)));
+  await assert.rejects(haggle.collect(reviewed.map((p,i) => i === 2 ? { ...p, task: "changed" } : p)));
+  assert.equal(calls.length, 0);
+  await haggle.collect(reviewed);
+  assert.deepEqual(calls, practiceBusinesses.map(b => b.id));
+  assert.deepEqual(haggle.current().map(q => q.total), [42000]);
+  assert.deepEqual(haggle.state.plans.map(p => p.state), ["failed", "failed", "done", "waiting"]);
+  assert.equal(haggle.state.plans.at(-1)?.businessId, potato.id);
+  await assert.rejects(haggle.collect(reviewed));
+});
+
+test("hanging up, dropping a shop and losing the gateway respect the approved list", async () => {
+  for (const action of ["stop", "drop", "offline"]) {
+    const haggle = new Haggle(Haggle.create(practiceJob, practiceBusinesses), action === "offline"
+      ? { call: async () => { throw new Error("Lost contact"); } } : new PracticeCaller());
+    const reviewed = round(haggle);
+    const pending = haggle.collect(reviewed);
+    assert.equal(haggle.queued.length, 2);
+    if (action === "stop") haggle.hangUp(reviewed[0]!.id);
+    if (action === "drop") haggle.skip(reviewed[1]!.id);
+    await pending;
+    assert.deepEqual(haggle.queued, []);
+    assert.deepEqual(haggle.state.records.map(r => r.businessId), action === "drop" ? [suds.id, potato.id] : [suds.id]);
+  }
+});
