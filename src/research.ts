@@ -181,6 +181,7 @@ export async function research(web: Web, brief: SearchBrief, avoid: string[] = [
   const hits = searches.flatMap(r => r.status === "fulfilled" && Array.isArray(r.value) ? r.value.slice(0, 10) : []);
   const pages = new Map<string, Hit>();
   const domains = new Map<string, number>();
+  let candidates: Hit[] = [];
   const unique = new Set<string>();
   for (const hit of hits) {
     if (!hit || typeof hit.url !== "string" || typeof hit.title !== "string") continue;
@@ -191,7 +192,23 @@ export async function research(web: Web, brief: SearchBrief, avoid: string[] = [
     unique.add(url);
     if (LISTINGS.test(site) || DIRECTORY.test(hit.title)) skipped.push({ site, reason: "Directory, not a shop page." });
     else if (CLOSED.test(hit.title + " " + (hit.content ?? ""))) skipped.push({ site, reason: "Search reports a possible closure." });
-    else if ((domains.get(site) ?? 0) < 2 && pages.size < 12) {
+    else candidates.push(hit);
+  }
+  let ranking: Research["ranking"];
+  if (web.rank && candidates.length > 1) {
+    const rank = web.rank;
+    try {
+      const ordered = await bounded(() => rank(`${terms} ${area} local shop contact`, candidates), timeout);
+      if (ordered) {
+        candidates = ordered;
+        ranking = "pinecone";
+      }
+    } catch { ranking = "fallback"; }
+  }
+  for (const hit of candidates) {
+    const site = siteOf(hit.url)!;
+    const url = clean(hit.url);
+    if ((domains.get(site) ?? 0) < 2 && pages.size < 12) {
       pages.set(url, hit);
       domains.set(site, (domains.get(site) ?? 0) + 1);
     }
@@ -219,5 +236,5 @@ export async function research(web: Web, brief: SearchBrief, avoid: string[] = [
   const failed = searches.some(s => s.status === "rejected" || !Array.isArray(s.value));
   const issue = failed ? "Search didn’t fully respond. Retry or add a published main line."
     : !shops.length ? "No shop passed the checks. Try a nearby town, change the service, or add a published main line." : "";
-  return { mode: "web", shops, skipped: skipped.slice(0, 20), checkedAt, ...(issue ? { issue } : {}) };
+  return { mode: "web", ...(ranking ? { ranking } : {}), shops, skipped: skipped.slice(0, 20), checkedAt, ...(issue ? { issue } : {}) };
 }

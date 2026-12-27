@@ -15,6 +15,9 @@ import type { Work } from "../../src/workshop.ts";
 import { digest } from "./crew.ts";
 import { Callboard, CALLBOARD } from "./callboard.ts";
 import { callAgentFetch, readPage, searchWeb } from "./external.ts";
+import { rankPages } from "./pinecone.ts";
+
+const web = { search: searchWeb, read: readPage, rank: rankPages };
 
 export class DeskError extends Error {}
 
@@ -254,7 +257,7 @@ export class Desk {
       try {
         const avoid = [process.env["HAGGLE_CALLBACK"] ?? "", PRACTICE_CALLBACK];
         const evidence = await this.callboard.crew.search(work, async brief =>
-          this.offline ? practiceResearch(brief) : research({ search: searchWeb, read: readPage }, brief, avoid));
+          this.offline ? practiceResearch(brief) : research(web, brief, avoid));
         Object.assign(work, evidence);
         work.phase = "shortlist";
         await this.commit();
@@ -313,7 +316,7 @@ export class Desk {
     const area = named ?? this.area;
     if (!area) throw new DeskError("Ask the owner which city they are in, then search again with it.");
     if (!publicTerms(what) || !safeArea(area)) throw new DeskError("Use a service and town only.");
-    const result = await research({ search: searchWeb, read: readPage }, { area, terms: what, named: [] }, [process.env["HAGGLE_CALLBACK"] ?? ""]);
+    const result = await research(web, { area, terms: what, named: [] }, [process.env["HAGGLE_CALLBACK"] ?? ""]);
     if (!result.shops.length && result.issue?.startsWith("Search")) throw new DeskError(result.issue);
     const shops: Shop[] = result.shops.map(shop => ({
       title: shop.name, phone: shop.phone, url: shop.url!, site: new URL(shop.url!).hostname.replace(/^www\./, ""),

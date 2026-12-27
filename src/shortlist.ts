@@ -6,6 +6,7 @@ import type { SearchBrief } from "./intake.ts";
 export interface Rejection { site: string; reason: string; url?: string }
 export interface Research {
   mode: "fixture" | "web" | "owner";
+  ranking?: "pinecone" | "fallback";
   shops: Business[];
   skipped: Rejection[];
   issue?: string;

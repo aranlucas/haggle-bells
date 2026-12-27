@@ -35,7 +35,9 @@ export function researchSummary(result: Research) {
   const count = result.shops.length;
   const where = result.mode === "fixture" ? "fictional listings" : result.mode === "owner" ? "your main lines" : "shop pages";
   const found = count ? `${count} from ${where} — ` + result.shops.map(s => s.name).join(", ") + "." : "No qualifying shops.";
-  return [found, result.skipped.length ? `Skipped ${result.skipped.length}.` : "", result.issue].filter(Boolean).join(" ");
+  const ranking = result.ranking === "pinecone" ? "Pinecone ranked the search results before page checks."
+    : result.ranking === "fallback" ? "Pinecone unavailable. Used the original search order." : "";
+  return [found, ranking, result.skipped.length ? `Skipped ${result.skipped.length}.` : "", result.issue].filter(Boolean).join(" ");
 }
 
 export interface Comparison {

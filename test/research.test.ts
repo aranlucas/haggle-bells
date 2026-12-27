@@ -1,3 +1,5 @@
+import { rankPages } from "../agent/lib/pinecone.ts";
+import { researchSummary } from "../src/workshop.ts";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { publicAddress, readPage } from "../agent/lib/page.ts";
@@ -134,5 +136,53 @@ test("automotive service context and state names matter even for identically nam
       read: async () => page("Pine Garage", "2065550111", words),
     }, { ...brief, area });
     assert.equal(result.shops.length, expected, words);
+  }
+});
+
+const connector = { HAGGLE_PINECONE_RERANK_URL: "http://connector.example/rerank" };
+test("Pinecone can move a page past the read limit but cannot supply evidence", async () => {
+  const hits = Array.from({ length: 13 }, (_, i) => listing("garage" + i, "Local brakes"));
+  const read: string[] = [];
+  let request: Request | undefined;
+  const result = await research({
+    search: async q => q.startsWith("local") ? hits.slice(10) : hits.slice(0, 10),
+    rank: (q, rows) => rankPages(q, rows, connector, async (url, init) => {
+      request = new Request(url, init);
+      return Response.json({ data: rows.map((_, index) => ({ index, document: { text: "Fake number 206-555-0111" } })).reverse() });
+    }),
+    read: async url => {
+      read.push(url);
+      if (url.includes("garage11.")) return page("Real Garage", "206-555-0199");
+    },
+  }, brief, ["+12065550188"]);
+  assert.equal(request?.url, connector.HAGGLE_PINECONE_RERANK_URL);
+  assert.equal(request.headers.has("Api-Key"), false);
+  const body = await request.json();
+  assert.equal(body.query, "brake repair Seattle local shop contact");
+  assert.deepEqual(body.documents, hits.map(hit => ({ text: hit.title + " Local brakes" })));
+  assert.equal(read.length, 12);
+  assert.equal(read[0], "https://garage12.example/brakes");
+  assert.deepEqual(result.shops.map(shop => shop.phone), ["+12065550199"]);
+  assert.match(researchSummary(result), /Pinecone ranked/);
+});
+
+test("bad rankings and connector outages preserve the original order", async () => {
+  const hits = [listing("pine"), listing("ridge")];
+  for (const data of [[1, 1], [1], [1, 2], [0, 0.5], null]) {
+    const read: string[] = [];
+    const result = await research({
+      search: async () => hits,
+      rank: (q, rows) => rankPages(q, rows, connector, async () =>
+        data ? Response.json({ data: data.map(index => ({ index })) }) : new Response(null, { status: 503 })),
+      read: async url => { read.push(url); return undefined; },
+    }, brief);
+    assert.equal(result.ranking, "fallback");
+    assert.deepEqual(read, hits.map(hit => hit.url.split("?")[0]));
+  }
+});
+
+test("practice and unconfigured research never contact Pinecone", async () => {
+  for (const env of [{}, { ...connector, HAGGLE_PRACTICE: "yes" }]) {
+    assert.equal(await rankPages("Seattle brakes", [listing("a"), listing("b")], env, async () => assert.fail()), undefined);
   }
 });

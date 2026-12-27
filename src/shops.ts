@@ -14,6 +14,7 @@ export interface Shop {
 }
 
 export interface Web {
+  rank?: (query: string, hits: Hit[]) => Promise<Hit[] | undefined>;
   search: (query: string) => Promise<Hit[]>;
   /** The page's HTML, or nothing when it cannot be read. */
   read: (url: string) => Promise<string | undefined>;
