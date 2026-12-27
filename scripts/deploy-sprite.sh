@@ -133,6 +133,8 @@ if [[ $mode == pull ]]; then
   tail -n 8 "$scratch/tests.log"
   "${clean[@]}" npm run build:preview >"$scratch/practice.log" 2>&1 ||
     { echo "Offline preview failed." >&2; exit 1; }
+  "${clean[@]}" npm run build:demo >>"$scratch/practice.log" 2>&1 ||
+    { echo "Hosted practice build failed." >&2; exit 1; }
 fi
 "${clean[@]}" npm run build >"$scratch/build.log" 2>&1 ||
   { echo "Release build failed." >&2; tail -n 20 "$scratch/build.log" >&2; exit 1; }

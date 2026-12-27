@@ -30,6 +30,24 @@ test("the public service returns only the practice page, even with the private a
   assert.equal((await fetch(base, { method: "POST" })).status, 405);
 });
 
+test("the Live switch navigates only to a fixed HTTPS sign-in gate, without forwarding any browser data", async t => {
+  const html = Buffer.from('<div id="root" data-login></div>');
+  for (const bad of ["", "http://desk.test", "https://desk.test/?token=example", "https://user@desk.test"]) {
+    assert.throws(() => demoServer(html, bad));
+  }
+  const base = await listen(t, demoServer(html, "https://desk.test"));
+  const response = await fetch(base + "/live", { redirect: "manual", headers: { Cookie: "practice=example" } });
+  assert.equal(response.status, 303);
+  assert.equal(response.headers.get("location"), "https://desk.test/");
+  assert.equal(response.headers.get("referrer-policy"), "no-referrer");
+  assert.equal(response.headers.has("set-cookie"), false);
+  assert.equal(await response.text(), "");
+  assert.equal((await fetch(base + "/live?next=other", { redirect: "manual" })).status, 404);
+  assert.equal((await fetch(base + "/live", { method: "POST", redirect: "manual" })).status, 405);
+  assert.equal((await fetch(base + "/eve/v1/board/session")).status, 404);
+  assert.equal((await fetch(base + "/?mode=live")).status, 200);
+});
+
 test("only signed main pushes for the configured repo can notify the release worker", async t => {
   let starts = 0;
   const secret = randomBytes(32).toString("hex");

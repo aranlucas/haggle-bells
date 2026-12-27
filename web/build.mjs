@@ -28,7 +28,7 @@ await writeFile(`${out}/index.html`, `<!DOCTYPE html>
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; font-src data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; form-action 'none'; base-uri 'none'">
 <style>${css}</style>
 </head>
-<body><div id="root"></div>
+<body><div id="root"${process.argv.includes("--with-login") ? " data-login" : ""}></div>
 <script>${script}</script>
 </body>
 </html>

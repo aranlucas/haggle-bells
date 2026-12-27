@@ -42,12 +42,17 @@ export function Request({ view, act }: Props) {
 function Options({ title, name, value, options, change }: {
   title: string; name: string; value: string; options: string[][]; change: (value: string) => void;
 }) {
-  return <fieldset className="options">
-    <legend>{title}</legend>
-    {options.map(([key, label]) => <label key={key}>
-      <input type="radio" name={name} checked={key === value} value={key} onChange={e => change(e.target.value)} />{label}
-    </label>)}
-  </fieldset>;
+  // WebKit counts a legend twice when the fieldset itself is an end-aligned grid item.
+  return <div className="option-group">
+    <fieldset>
+      <legend>{title}</legend>
+      <div className="options">
+        {options.map(([key, label]) => <label key={key}>
+          <input type="radio" name={name} checked={key === value} value={key} onChange={e => change(e.target.value)} />{label}
+        </label>)}
+      </div>
+    </fieldset>
+  </div>;
 }
 
 function NamedShops({ shops, change }: { shops: Lead[]; change: (shops: Lead[]) => void }) {

@@ -4,9 +4,11 @@ A [Fly Sprite can expose individual services](https://docs.fly.io/sprites/concep
 
 ## Public practice
 
-Run `npm ci && npm run build:preview`. Copy **only** `dist-preview/index.html` and [serve-demo.mjs](../scripts/serve-demo.mjs) into a separate directory. Register `node /absolute/path/to/serve-demo.mjs` as an HTTP service called `demo` on port 8090. Pass no account or application credentials. Verify the page on loopback before running `fly sprites config update -s "$SPRITE" --public-service demo --yes`.
+Run `npm ci && npm run build:demo`. Copy **only** `dist-demo/index.html` and [serve-demo.mjs](../scripts/serve-demo.mjs) into a separate directory. Register `node /absolute/path/to/serve-demo.mjs` as an HTTP service called `demo` on port 8090. Set `HAGGLE_LIVE_ORIGIN` on this service to the authenticated Sprite's HTTPS origin. Pass no account or application credentials. Verify the page on loopback before running `fly sprites config update -s "$SPRITE" --public-service demo --yes`.
 
-The server accepts only GET and HEAD for the index. Browser policy disables network connections, forms, microphone, camera and location access. Check that a signed-out download matches your build, that `/eve/v1/board` on the demo returns 404, and that the main Sprite URL still requires authentication. Publish a new practice page only after reviewing its contents.
+The server accepts GET and HEAD for the index and for a fixed `/live` redirect to Fly sign-in. Switching to Live navigates to a separate origin on the same Sprite. It forwards no request body or query string. Switching back opens a fresh rehearsal without reading the private session. The downloaded offline build from `npm run build:preview` has no sign-in link and needs no environment variables.
+
+The Practice page blocks script connections, form submissions, microphone, camera and location access. Check that a signed-out download matches your build, that `/eve/v1/board` on the demo returns 404, and that following `/live` requires authentication. Publish a new practice page only after reviewing its contents.
 
 ## Deploy the private desk from a trusted GitHub repository
 
