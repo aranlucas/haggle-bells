@@ -76,6 +76,8 @@ export function publicShopName(value: string) {
 const REPLY = /\b(?:for|from|about|i|it|that|we|you|they|them|would|could|can|what|whatever|how|is|want|make|skip|without|use|leave|add|not|service|car|vehicle|model|shop|doing|myself|whether|only|charge|out|quote|ask|include|plus|check|flat|new|have|know|if|maybe|unsure|uncertain|might|needs?|needed|inspect\w*|worn|different)\b/i;
 
 function placeIn(input: string, followUp: boolean): string | undefined {
+  // Neither phrase names a place. Don't let it consume a later "in Seattle".
+  input = input.replace(/\b(?:call around(?: town)?|near me)\b/gi, "");
   const clean = (part: string) => part
     .replace(/^(?:actually\s+|use |change (?:it |that )?to |make (?:it |that )?|i[’']?m (?:in )?|(?:city|zip(?: code)?|town)(?: is)?[ :]+|near |in |around |to |try |from )+/i, "")
     .split(/\s+(?:for|in|around|near|at|and|with|on|to|instead|please|this|next|today|tomorrow|preferably|install(?:ed|ation)?|including|parts?|just|both|all|rear|front|brake|pads?|price|rotors?|where|but|my|the|only|no|plus|need|can|i|not)\b|[?!;]|,(?!\s*[a-z]{2}\b)/i)[0]!
@@ -87,6 +89,8 @@ function placeIn(input: string, followUp: boolean): string | undefined {
     if (safeArea(place)) return place;
   }
   if (zip) return zip;
+  const cityState = input.match(/\b([A-Z][a-z.'’-]+(?: [A-Z][a-z.'’-]+){0,3}),\s*([A-Z]{2})(?=$|[ ,.!?])/);
+  if (cityState && safeArea(cityState[0]) && !/\b(?:oil|quote|need|grooming|tire|repair|brake|service)\b/i.test(cityState[1]!)) return cityState[0];
   const parts = input.split(/[,;.!?\n]+/).map(part => part.trim()).filter(Boolean);
   for (const [index, part] of parts.entries()) {
     if (!followUp && parts.length === 1) continue;
@@ -149,7 +153,7 @@ const services: [RegExp, string][] = [
 function shopIn(text: string): Lead | undefined {
   const name = text.match(/\b(?:try|call|ask|check with|only at|at|from|contact|use)\s+([^,;!?]+?)(?=\s+(?:in|near|for|about|and|on|at|main line|phone|\+?1?\s*\(?\d{3})\b|[,;!?]|\.?$)/i)?.[1]?.trim();
   if (!name || !publicShopName(name) || /^(?:town|me|most|a|my|the|least|them|for|prices?|about|both|instead|separate|just)\b/i.test(name)) return;
-  if (/^(?:around|nearby|(?:local |nearby )?(?:auto )?(?:shops?|garages?|places)|(?:full |fully )?synthetic(?: blend)?(?: oil)?|conventional(?: oil)?)$/i.test(name)) return;
+  if (/^(?:around|nearby|(?:local |nearby )?(?:auto )?(?:shops?|garages?|places)|(?:full |fully |semi[- ]?)?synthetic|conventional oil)\b/i.test(name) || /^conventional$/i.test(name)) return;
   return { name, phone: /\b(?:my|callback|mobile|cell|fax|text me)\b/i.test(text) ? "" : numbersIn(text)[0] ?? "", main: false };
 }
 
@@ -161,14 +165,16 @@ function jobItems(text: string) {
 }
 
 function workIn(text: string, area: string, preferred?: Lead) {
-  text = text.replace(/\bcall around (?:town )?(?:for |about )?/i, "").replace(/\bnear me\b/gi, "");
+  text = text.replace(/\bcall around (?:town )?(?:for |about |and )?/i, "").replace(/\bnear me\b/gi, "");
   let work = text.replace(/^(?:(?:hello|hi|please|hey)[,! ]*|(?:can|could|would) (?:you|i) |(?:i(?:'d|’d| would)? )?(?:need|want|like|am looking for|looking for|check town for|find out what it costs to have|find someone to|find|price|get|give|compare|ask|me|some|a|an|local|prices?|quotes?|estimates?|cost|to|on|for|how much|does it cost)\b[ ,:?!-]*)+/i, "");
   for (const part of [area, preferred?.name]) {
     if (!part) continue;
     const value = part.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
     work = work.replace(new RegExp("(?:\\b(?:in|near|around|at|from|try|call|ask|use|check with)\\s+)?\\b" + value + "(?=$|[ ,.!?])", "i"), "");
   }
-  return compact(work.replace(/[, .]+(?:i[’']m|i am|we[’']re|we are)\s*$/i, "").replace(/^[, .-]+|[, .!?-]+$/g, ""))
+  return compact(work.replace(/[, .]+(?:i[’']m|i am|we[’']re|we are|(?:i|we) live)\s*$/i, "").replace(/^[, .-]+|[, .!?-]+$/g, ""))
+    .replace(/\s+,/g, ",")
+    .replace(/,?\s+use (?=(?:(?:full |fully )?synthetic|conventional)\b)/i, " using ")
     .replace(/^pricing (?:on|for) (?:an? )?/i, "")
     .replace(/^(?:(?:my|the) )?oil changed\b/i, "oil change")
     .replace(/^my ((?:19|20)\d{2} [\w -]+?) needs (?:an? )?(.+?\boil change\b.*)$/i, "$2 for a $1")
@@ -206,8 +212,10 @@ export function coordinate(input: Turn, previous?: Draft, remembered = ""): Draf
   const draft: Draft = { ...empty, area: safeArea(remembered) ? remembered : "", kind: "other", corrected: false, ...previous };
   if (edit) Object.assign(draft, edit);
   if (!previous && !clean) throw new IntakeError("Tell us what you’d like priced. Leave out contact and payment details.");
-  if (!previous) draft.kind = /\b(?:brakes?\s*[- ]?pads?|(?:front|rear|back) (?:pads?|brakes?))\b/i.test(clean) ? "pads" : "other";
   if (clean) {
+    // A separately priced option must not choose the workflow for the main job.
+    const items = jobItems(clean);
+    if (!previous && /\b(?:brakes?\s*[- ]?pads?|(?:front|rear|back) (?:pads?|brakes?))\b/i.test(items.main)) draft.kind = "pads";
     const preferred = shopIn(text);
     if (preferred) draft.named = [preferred];
     const area = placeIn(clean, !!previous);
@@ -233,7 +241,6 @@ export function coordinate(input: Turn, previous?: Draft, remembered = ""): Draf
         else if (/\b(?:include\w*|with|too|and|both|plus|add|new|replace|together)\b|[+&]/i.test(clean)) draft.rotors = "include";
       }
     } else {
-      const items = jobItems(clean);
       if (items.separate) draft.separate = items.separate;
       if (!previous) {
         draft.work = workIn(items.main, draft.area, preferred);

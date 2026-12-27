@@ -44,6 +44,22 @@ test("an oil request keeps supplied details once and never treats them as shop n
   assert.throws(() => coordinate({ edit: { vehicle: "Call me at 206-555-0199" } }, full));
 });
 
+test("the first message picks the main job, keeping preferences and extras out of business searches", () => {
+  for (const [text, area, work] of [
+    ["I need an oil change for my 2020 Subaru Forester in Seattle, use full synthetic with a new filter.", "Seattle", "oil change for my 2020 Subaru Forester using full synthetic with a new filter"],
+    ["Can you call around and get me quotes for an oil change in Portland?", "Portland", "oil change"],
+    ["I need an oil change near me. I live in Seattle.", "Seattle", "oil change"],
+    ["Need oil changed Seattle, WA", "Seattle, WA", "oil change"],
+    ["I need an oil change in Portland, quote brake pads separately.", "Portland", "oil change"],
+  ] as const) {
+    const draft = request(text);
+    assert.equal(draft.kind, "oil", text);
+    assert.deepEqual(searchBrief(draft), { area, terms: "oil change", named: [] }, text);
+    assert.equal(scopeFor(draft).request, work, text);
+    if (text.includes("brake pads")) assert.deepEqual(scopeFor(draft).extras?.map(s => s.label), ["brake pads"]);
+  }
+});
+
 test("ordinary words in, one useful question out, no invented town or axle", () => {
   const d = request("I need to check town for a quote on rear brake pad for a 2020 subaru forested.");
   assert.equal(d.vehicle, "2020 Subaru Forester");
