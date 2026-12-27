@@ -1,6 +1,6 @@
 import { callFields, type CallFields } from "./brief.ts";
 import { auditCall, type Slip } from "./audit.ts";
-import { firstName, planBargain, planQuote } from "./plan.ts";
+import { checkBusiness, firstName, planBargain, planQuote } from "./plan.ts";
 import { comparable, readQuote } from "./quote.ts";
 import type { Business, Caller, CallPlan, Job, Line, Quote } from "./types.ts";
 
@@ -14,9 +14,11 @@ export interface State {
   quotes: Quote[];
   records: CallRecord[];
   choice?: string;
+  /** Only the strategy control sets this, never the contents of a Board reply. */
+  direction?: { id: string; privatePrices: boolean };
 }
 
-export type Approval = CallFields & Pick<CallPlan, "id" | "opening" | "task"> & { phone: string };
+export type Approval = CallFields & Pick<CallPlan, "id" | "opening" | "task"> & { phone: string; seal?: string };
 
 export class NotAllowed extends Error {}
 
@@ -36,6 +38,13 @@ export class Haggle {
   // The standalone practice page has no backend.
   private shared: Map<string, string> | undefined;
 
+  direct(id: string, privatePrices: boolean) {
+    if (this.state.direction && Number(id) <= Number(this.state.direction.id)) return;
+    this.state.direction = { id, privatePrices };
+    if (privatePrices) this.finishReview(new Map());
+    this.changed(this.state);
+  }
+
   beginReview(): void {
     this.reviewing = true;
     this.shared = new Map();
@@ -53,7 +62,7 @@ export class Haggle {
       if (plan.kind !== "bargain" || plan.state !== "waiting") return;
       const quote = quotes.find(q => q.businessId === plan.businessId);
       if (quote) {
-        const peers = quotes.filter(q => !this.shared || this.shared.get(plan.businessId) === q.businessId);
+        const peers = this.state.direction?.privatePrices ? [] : quotes.filter(q => !this.shared || this.shared.get(plan.businessId) === q.businessId);
         const next = planBargain(this.state.job, this.business(plan.businessId), quote, peers, plan.id, this.now());
         if (plan.task !== next.task || plan.opening !== next.opening || plan.leverage?.fromBusinessId !== next.leverage?.fromBusinessId) {
           this.state.plans[index] = next;
@@ -63,18 +72,25 @@ export class Haggle {
   }
 
   private readonly now: () => Date;
+  private readonly beforeDial: ((plan: CallPlan) => Promise<void>) | undefined;
   private readonly changed: (state: State) => void;
   /** The call on the phone now, so the owner can hang it up. */
   private hangUps = new Map<string, AbortController>();
 
-  constructor(state: State, caller: Caller, options: { now?: () => Date; changed?: (state: State) => void } = {}) {
+  constructor(state: State, caller: Caller, options: { now?: () => Date; changed?: (state: State) => void; beforeDial?: (plan: CallPlan) => Promise<void> } = {}) {
     this.state = state;
     this.caller = caller;
+    this.beforeDial = options.beforeDial;
     this.now = options.now ?? (() => new Date());
     this.changed = options.changed ?? (() => {});
   }
 
   static create(job: Job, businesses: Business[]): State {
+    const unique = (values: string[]) => new Set(values).size === values.length;
+    if (!businesses.length || !unique(businesses.map(b => b.phone)) || !unique(businesses.map(b => b.id)) ||
+        businesses.some(b => b.phone === job.callback || b.phone === job.line)) {
+      throw new NotAllowed("Use different business main lines, separate from the owner’s numbers.");
+    }
     return {
       job,
       businesses,
@@ -145,21 +161,24 @@ export class Haggle {
   }
 
   /** What the owner saw on screen comes back with the approval, so a changed plan is never dialled. */
-  async approve(planId: string, seen: CallFields & { opening: string; task: string }): Promise<void> {
+  async approve(planId: string, seen: CallFields & { opening: string; task: string; phone?: string }): Promise<void> {
     const plan = this.plan(planId);
 
-    if (plan.state !== "waiting") {
+    if (plan.state !== "waiting" || this.state.choice) {
       throw new NotAllowed("That call is not waiting for approval.");
     }
 
     if (plan.kind === "bargain") {
+      if (this.state.plans.some(other => other.kind === "quote" && other.state === "waiting")) {
+        throw new NotAllowed("Finish or drop the remaining quote calls first.");
+      }
       if (this.reviewing) throw new NotAllowed("The elves are checking the board. Review the callback in a moment.");
       this.refreshCallbacks();
       if (this.plan(planId) !== plan) throw new NotAllowed("The offer changed. Review the callback again.");
     }
 
     const sameFields = JSON.stringify(callFields.parse(seen)) === JSON.stringify(callFields.parse(plan));
-    if (seen.opening !== plan.opening || seen.task !== plan.task || !sameFields) {
+    if (seen.phone !== this.business(plan.businessId).phone || plan.phone !== seen.phone || seen.opening !== plan.opening || seen.task !== plan.task || !sameFields) {
       throw new NotAllowed("The plan changed since it was shown. Look at it again.");
     }
 
@@ -168,6 +187,11 @@ export class Haggle {
     }
 
     const business = this.business(plan.businessId);
+    checkBusiness(business);
+    if (business.phone === this.state.job.callback || business.phone === this.state.job.line ||
+        this.state.businesses.some(b => b !== business && b.phone === business.phone)) {
+      throw new NotAllowed("Check this duplicate or private phone number.");
+    }
     const record: CallRecord = { planId, businessId: business.id, kind: plan.kind, lines: [], slips: [], reached: false };
     plan.state = "calling";
     this.state.records.push(record);
@@ -176,8 +200,11 @@ export class Haggle {
     this.hangUps.set(planId, hangUp);
 
     try {
-      const result = await this.caller.call(plan, business, (line) => {
-        record.lines.push(line);
+      // The server commits "calling" and claims the matching Board task before any gateway request.
+      if (this.beforeDial) await this.beforeDial(plan);
+      hangUp.signal.throwIfAborted();
+      const result = await this.caller.call(plan, business, (line, index = record.lines.length) => {
+        record.lines[index] = line;
         this.changed(this.state);
       }, this.state.job, hangUp.signal, message => {
         this.callProgress = message;
@@ -207,10 +234,20 @@ export class Haggle {
         plan.note = "The assistant broke a rule on this call, so its result is set aside.";
       } else {
         const quote = readQuote(this.state.job, business, result, this.now());
+        const availability = result.findings["earliest_time"]?.trim();
+        const spoken = result.lines.filter(line => line.speaker === "business");
+        const slot = availability && availability.length >= 3 && spoken.find(line =>
+          line.text.toLowerCase().includes(availability.toLowerCase()) && !/\b(?:not|no|unavailable|can’t|can't|maybe|unsure)\b/i.test(line.text));
+        if (slot) quote.availability = slot.text;
+        if (quote.problems.length && !quote.detail) {
+          const detail = spoken.findLast(line => /\b(?:fees?|tax|labor|installation|includ\w*|parts|extra|excluded|we’ll see|we'll see)\b/i.test(line.text));
+          if (detail) quote.detail = detail.text;
+        }
         if (plan.kind === "quote" && quote.total === undefined) {
           plan.state = "failed";
           plan.failure = "no_price";
-          plan.note = NO_PRICE;
+          const issue = quote.problems[0];
+          plan.note = issue && issue.code !== "no_total" ? issue.text : NO_PRICE;
         } else {
           this.keep(plan, quote);
         }
@@ -246,7 +283,7 @@ export class Haggle {
       if (plan.kind === "quote") {
         plans[index] = planQuote(job, business, plan.id);
       } else if (quote) {
-        plans[index] = planBargain(job, business, quote, this.current(), plan.id, this.now());
+        plans[index] = planBargain(job, business, quote, this.state.direction?.privatePrices ? [] : this.current(), plan.id, this.now());
       }
     });
     this.changed(this.state);
@@ -281,7 +318,7 @@ export class Haggle {
   retry(planId: string): void {
     const plan = this.plan(planId);
 
-    if (plan.state !== "failed" || plan.id.endsWith("-again")) {
+    if (this.state.choice || this.state.plans.some(p => p.state === "calling") || plan.state !== "failed" || plan.id.endsWith("-again")) {
       throw new NotAllowed("That call cannot be tried again.");
     }
 
@@ -300,11 +337,17 @@ export class Haggle {
 
   /** Marks the owner's pick. It books nothing and calls nobody. */
   choose(businessId: string): void {
+    if (this.state.plans.some(p => p.state === "calling" || (p.kind === "quote" && p.state === "waiting"))) {
+      throw new NotAllowed("Finish or drop the remaining first calls before picking a shop.");
+    }
     if (!this.current().some((quote) => quote.businessId === businessId && comparable(quote, this.now()))) {
       throw new NotAllowed("There is no complete quote from them to choose.");
     }
 
     this.state.choice = businessId;
+    for (const plan of this.state.plans) {
+      if (plan.state === "waiting") plan.state = "skipped";
+    }
     this.changed(this.state);
   }
 
@@ -319,8 +362,10 @@ export class Haggle {
   private keep(plan: CallPlan, quote: Quote): void {
     const before = this.current().find((old) => old.businessId === quote.businessId);
 
-    // "No" on a callback leaves the earlier quote standing, unless they cleared something up.
-    if (plan.kind === "bargain" && quote.total === undefined && before) {
+    // A declined discount preserves the previous offer. A withdrawal or inspection
+    // condition leaves the old price in history, out of the current matching pool.
+    const withdrawn = quote.problems.some(p => p.code === "withdrawn" || p.code === "needs_inspection");
+    if (plan.kind === "bargain" && quote.total === undefined && before && !withdrawn) {
       const includes = { ...before.includes };
 
       for (const [key, answer] of Object.entries(quote.includes)) {
@@ -329,19 +374,22 @@ export class Haggle {
         }
       }
 
-      const labels = this.state.job.scope;
-      const cleared = before.problems.filter((problem) => problem.code !== "unclear" && problem.code !== "left_out");
-      const open = labels.flatMap((item) =>
-        includes[item.key] === "yes"
-          ? []
-          : before.problems.filter((problem) => problem.text.includes(item.label)),
-      );
-      this.state.quotes.push({ ...before, extras: { ...before.extras, ...quote.extras }, includes, problems: [...cleared, ...open], callId: quote.callId });
+      const cleared = before.problems.filter(p => p.code !== "unclear" && p.code !== "left_out");
+      const open = this.state.job.scope.flatMap(item => {
+        if (includes[item.key] === "yes") return [];
+        const source = quote.includes[item.key] === "unknown" ? before : quote;
+        return source.problems.filter(p => (p.code === "unclear" || p.code === "left_out") && p.text.includes(item.label));
+      });
+      this.state.quotes.push({
+        ...before, extras: { ...before.extras, ...quote.extras }, includes,
+        ...(quote.detail ? { detail: quote.detail } : {}), ...(quote.availability ? { availability: quote.availability } : {}),
+        problems: [...cleared, ...open], callId: quote.callId,
+      });
 
       return;
     }
 
-    this.state.quotes.push({ ...quote, extras: { ...before?.extras, ...quote.extras } });
+    this.state.quotes.push({ ...(before?.availability ? { availability: before.availability } : {}), ...quote, extras: { ...before?.extras, ...quote.extras } });
   }
 
   private next(): void {
@@ -349,19 +397,12 @@ export class Haggle {
 
     const quotes = this.current();
 
-    if (plans.some((plan) => plan.kind === "bargain")) {
-      this.refreshCallbacks();
-      return;
-    }
-
-    if (plans.some((plan) => plan.state === "waiting" || plan.state === "calling")) {
-      return;
-    }
-
+    if (plans.some(plan => plan.kind === "quote" && (plan.state === "waiting" || plan.state === "calling"))) return;
+    this.refreshCallbacks();
     for (const quote of quotes) {
-      if (quote.total === undefined) continue;
+      if (quote.total === undefined || !quote.proof || plans.some(plan => plan.kind === "bargain" && plan.businessId === quote.businessId)) continue;
       const business = this.business(quote.businessId);
-      plans.push(planBargain(job, business, quote, this.shared ? [] : quotes, `${job.id}-bargain-${business.id}`, this.now()));
+      plans.push(planBargain(job, business, quote, this.shared || this.state.direction?.privatePrices ? [] : quotes, `${job.id}-bargain-${business.id}`, this.now()));
     }
   }
 

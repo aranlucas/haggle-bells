@@ -4,6 +4,7 @@ import { useEveAgent } from "eve/react";
 import { useState } from "react";
 
 const STEPS: Record<string, string> = {
+  coordinate_request: "Checking the scope and handing it to the crew",
   find_shops: "Looking for shops near you",
   plan_haggle: "Putting the job on the board",
   read_board: "Reading the board",
@@ -18,8 +19,7 @@ export function Chat({ onChange }: { readonly onChange: () => void }) {
 
   return (
     <section className="wide">
-      <h2>{agent.messages.length ? "Workshop radio" : "What should the elves price?"}</h2>
-      {!agent.messages.length && <p>Tell us the job and city. We’ll find local shops, show you who we’ll call, then ask for prices including fees and tax.</p>}
+      {!agent.messages.length && <p>Ask the elves about this job. The radio can check details and find shops. Only your approval buttons start calls.</p>}
       <ol className="talk" id="chat" aria-live="polite">
         {agent.messages.map((message) => (
           <li key={message.id} className={message.role === "user" ? undefined : "ours"}>
@@ -46,8 +46,8 @@ export function Chat({ onChange }: { readonly onChange: () => void }) {
         }}
       >
         <label htmlFor="say" className="hidden">Message</label>
-        <input id="say" value={text} onChange={(event) => setText(event.target.value)} placeholder="Rear pads and rotors for a 2020 Forester in Seattle" autoComplete="off" />
-        <button type="submit" disabled={busy}>{busy ? "Working…" : agent.messages.length ? "Send" : "Find shops"}</button>
+        <input id="say" value={text} onChange={(event) => setText(event.target.value)} placeholder="What’s missing from the lowest offer?" autoComplete="off" />
+        <button type="submit" disabled={busy}>{busy ? "Working…" : "Send"}</button>
       </form>
     </section>
   );

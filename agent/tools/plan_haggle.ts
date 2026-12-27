@@ -10,7 +10,7 @@ function typedByOwner(messages: readonly { role: string; content: unknown }[]): 
 
 export default defineTool({
   description:
-    "Put a job on the board: what to get priced and which shops to ask. It calls nobody. The owner approves each call with a button on the board. It replaces the job that is there now.",
+    "Put a job on the board: what to get priced and which shops to ask. It calls nobody. The owner approves each call with a button on the board. It cannot replace a job or draft. For edits, send the owner to the request form.",
   inputSchema: haggleInput,
   async execute(input, ctx) {
     try {

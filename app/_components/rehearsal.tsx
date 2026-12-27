@@ -1,0 +1,92 @@
+"use client";
+
+import { useState, type ReactNode } from "react";
+import { Board } from "./board.tsx";
+import type { Act } from "./controls.tsx";
+import { Haggle } from "../../src/engine.ts";
+import { coordinate, missing, scopeFor, searchBrief } from "../../src/intake.ts";
+import { PRACTICE_CALLBACK, PracticeCaller, practiceResearch } from "../../src/practice.ts";
+import { postsFor, textOf, type ViewPost } from "../../src/posts.ts";
+import { emptyView, viewOf, type View } from "../../src/view.ts";
+import { researchSummary, scopeSummary, type Work } from "../../src/workshop.ts";
+
+// A new tab gets a new in-memory desk. It has no network, model or phone adapter.
+// Never reuse an authorized board action when switching into a rehearsal.
+function rehearsal(onChange: (view: View) => void) {
+  let revision: string = crypto.randomUUID();
+  let work: Work | undefined;
+  let job: Haggle | undefined;
+  let notes: ViewPost[] = [];
+  const status = { live: false, linked: true };
+
+  function look(): View {
+    const view = job ? viewOf(job, status) : emptyView(status);
+    const posts = job ? postsFor(job.state).map(post => ({ ...post, text: textOf(post) })) : [];
+    const review = view.comparison;
+    return structuredClone({
+      ...view, revision, offline: true,
+      ...(work ? { work } : {}),
+      posts: [
+        ...notes.filter(p => p.by !== "You"), ...posts,
+        ...(review && view.records?.length && !view.plans.some(p => p.state === "calling" || p.kind === "quote" && p.state === "waiting") ?
+          [{ id: "review", by: "Clove", about: "Compared practice offers", text: review.summary }] : []),
+        ...notes.filter(p => p.by === "You"),
+      ],
+    });
+  }
+
+  function changed() {
+    revision = crypto.randomUUID();
+    onChange(look());
+  }
+
+  const act: Act = async (action, data) => {
+    if ("base" in data && data.base !== revision) throw new Error("The desk changed. Check the current request.");
+    if (action === "reset" || action === "edit") {
+      if (job?.state.plans.some(p => p.state === "calling")) throw new Error("Stop the round before starting again.");
+      work = action === "edit" && work ? { id: crypto.randomUUID(), revision: crypto.randomUUID(), draft: work.draft, phase: "details" } : undefined;
+      job = undefined;
+      notes = [];
+    } else if (action === "request" || action === "search") {
+      if (job) throw new Error("Edit the request to start over.");
+      const draft = coordinate(data.input, work?.draft);
+      work = { id: work?.id ?? crypto.randomUUID(), revision: crypto.randomUUID(), draft, phase: "details" };
+      notes.push({ id: work.revision, by: "Pip", about: "Checked the request", text: scopeSummary(draft) });
+      if (action === "search") {
+        if (missing(draft).length) work.needsAnswer = true;
+        else {
+          const result = practiceResearch(searchBrief(draft));
+          work.result = result;
+          notes.push({ id: crypto.randomUUID(), by: "Holly", about: "Practice listings", text: researchSummary(result) });
+          if (result.shops.length) {
+            const state = Haggle.create({ ...scopeFor(draft), id: work.id, caller: "Sam", callback: PRACTICE_CALLBACK }, result.shops);
+            job = new Haggle(state, new PracticeCaller(155), { changed });
+            work.phase = "ready";
+          } else work.phase = "shortlist";
+        }
+      }
+    } else if (job) {
+      if (action === "post") {
+        if (data.strategy !== "note") {
+          job.direct(String(notes.length + 1), data.strategy === "private");
+          job.finishReview(data.strategy === "private" ? new Map() : undefined);
+        }
+        notes.push({ id: data.id!, by: "You", about: "Local practice note", text: data.text ?? "", ...(data.replyTo ? { replyTo: data.replyTo } : {}) });
+      } else if (action === "collect") await job.collect(data);
+      else if (action === "approve") await job.approve(data.id, data);
+      else if (action === "hangup") job.hangUp(data.id!);
+      else if (action === "skip") job.skip(data.id!);
+      else if (action === "retry") job.retry(data.id!);
+      else if (action === "choose") job.choose(data.businessId);
+    }
+    changed();
+  };
+
+  return { look, act };
+}
+
+export function Rehearsal({ access }: { access?: ReactNode }) {
+  const [view, setView] = useState<View>();
+  const [desk] = useState(() => rehearsal(setView));
+  return <Board view={view ?? desk.look()} act={desk.act} access={access} />;
+}

@@ -8,6 +8,15 @@ const HUMAN = /\bI(?:['’]m| am) (?:(?:a )?(?:real |actual )?(?:person|human)|n
 /** "Am I talking to a real person?" and its many cousins. */
 const ASKS = /\b(?:are you|is this|am i (?:talking|speaking) (?:to|with)|you(?:['’]re| are)(?: not)?)\b[^.!?]{0,40}\b(?:real|human|person|ai|a\.i\.|robot|bot|machine|computer|automated|recording)\b[^.!]{0,30}\?/i;
 
+/** DIGITS sometimes writes a currency-free decimal next to “after tax”.
+ * This only permits an exact readback, including cents. It cannot establish a quote. */
+function heardAmounts(text: string) {
+  const found = new Set(amountsIn(text));
+  const taxed = /(?<![\w.,-])(\d{1,6})\.(\d{2})\s+(?:(?:before|plus|after|including|with)\s+(?:sales )?tax(?:es)?|out the door|all[- ]in)\b/gi;
+  for (const [, dollars, cents] of text.matchAll(taxed)) found.add(Number(dollars) * 100 + Number(cents));
+  return found;
+}
+
 /**
  * Listen back to our own side of the call. A price the assistant said has to come from the plan
  * or from something the business had already said by then.
@@ -19,7 +28,7 @@ export function auditCall(plan: CallPlan, lines: Line[], owner = ""): Slip[] {
 
   lines.forEach((line, index) => {
     if (line.speaker === "business") {
-      for (const cents of amountsIn(line.text)) {
+      for (const cents of heardAmounts(line.text)) {
         known.add(cents);
       }
 
@@ -36,7 +45,7 @@ export function auditCall(plan: CallPlan, lines: Line[], owner = ""): Slip[] {
       return;
     }
 
-    for (const cents of amountsIn(line.text)) {
+    for (const cents of heardAmounts(line.text)) {
       if (!known.has(cents)) {
         slips.push({ kind: "made_up_price", said: line.text, why: `Nobody quoted ${dollars(cents)}.` });
       }

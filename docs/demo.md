@@ -1,0 +1,26 @@
+# Haggle Bells in a minute
+
+**Would you take a $279 brake job over a $315 one?** In this fictional practice round, our elves check what each price covers, catch an unexplained $30 gap, and get a better offer with one approved callback.
+
+Haggle Bells is a personal quote shopper for [Fly.io Hack-mas](https://fly.io/hackmas/). On a Fly.io Sprite, a Sprites connector powers the search and Vercel Board carries the request, shop evidence and caller reports between agents. You choose who can be called and whether to book anything yourself.
+
+## Try it without calling a shop
+
+Use Node 24 or newer. From the repository root, run `npm ci` once, then `npm run build:preview`. Open `dist-preview/index.html` in a browser. It works offline, uses fictional shops and prices, and forgets the run when you reload.
+
+For the server version with a real local Vercel Board, run `npm run practice` and open the localhost address printed in your terminal. Both demos simulate the phone calls.
+
+1. **Start with a typo.** Select **Try the Subaru example** and **Check my request**. Pip reads “forested” as a 2020 Subaru Forester. Its [US specifications](https://www.subaru.com/services/vehicles/pdf/trimComparison/2020/FOR#page=4) show rear discs, so Pip asks about rotors. The driver can correct the car or the work.
+2. **Give an honest answer.** In **Quick reply**, enter “Seattle, installed. I’m not sure if I need rotors.” Choose **Find shops**. Every caller gets the same request for installed rear pads with fees and tax, plus the inspection policy and a separate price for both rear rotors.
+3. **Check the plan.** Expand a shop to see its source and call script. Choose **Run 3 practice calls**. The $279 offer leaves $30 unexplained and fees and tax unconfirmed. The lowest complete price is $315.
+4. **See the handoff.** Open **Break room board**. Figgy’s $315 report gives Tinsel a specific price to beat. Close the board and choose **Review price match**. Check the exact claim before choosing **Run practice callback**. Brake Dancers drops from $345 to $305.
+5. **Change one assumption.** Choose **What if I need rotors?** Sleigh Stoppers now looks $10 cheaper at $455 versus $465. Both sums need confirmation. Neither can be picked or used for bargaining.
+6. **Stay in control.** Return to **Common total** and pick Brake Dancers for $305. That records the choice. Nothing is booked or paid for.
+
+## What to show live
+
+In web-only mode, expand a result on Holly’s shortlist to show the shop’s page, service evidence and published phone number. A listing has no quoted price. Use the practice run for the call sequence and keep real customer details, owner links and access credentials out of recordings.
+
+For another run, stop after the first three calls. In **Break room board**, type “Please keep prices private”, select **Keep rival prices private** and choose **Pin to board**. Open Brake Dancers’ details and review its callback again. Tinsel can still ask for a discount, but the rival price has disappeared. Posting on the board never starts a call.
+
+The server version restores the board when restarted with the same data directory. Each launch of `npm run practice` starts a fresh session. Press Ctrl+C to close it and remove that session’s temporary data.

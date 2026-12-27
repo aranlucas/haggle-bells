@@ -27,9 +27,12 @@ function trimEnd(value: string): string {
 
 /** The ZeroRouter search endpoint this process may call, and the auth header it needs. */
 export function searchRequest(env: Readonly<Record<string, string | undefined>> = process.env): SearchRequest {
+  if (envValue(env, "HAGGLE_PRACTICE") === "yes") throw new Error("Web search is off in practice.");
   const key = envValue(env, "ZEROROUTER_API_KEY");
 
   if (!key) {
+    const connector = envValue(env, "HAGGLE_MODEL_URL");
+    if (connector) return { url: trimEnd(connector) + "/search", headers: {} };
     throw new Error("ZEROROUTER_API_KEY is not set");
   }
 
@@ -86,12 +89,27 @@ export interface SearchInput {
   max_results?: number;
 }
 
+export function publicSearchQuery(value: string, env: Readonly<Record<string, string | undefined>> = process.env) {
+  // Even an off-script radio tool call gets no way to search a note, budget, name or number.
+  const query = value.trim();
+  const identifiers = (envValue(env, "HAGGLE_CALLER") ?? "").toLowerCase().split(/\s+/).filter(n => n.length > 1);
+  const tokens = query.toLowerCase().split(/[^\p{L}]+/u);
+  if (!query || query.length > 145 || !/^[\p{L}\d '.,&’()/-]+$/u.test(query) ||
+      /\b(?:budget|notes?|private|ceiling|callback|spend|dollars?|under|owner|cell|home address|maximum|contact me|email|my|me|secret|password|token|text|pay|willing|limit|bucks)\b/i.test(query.replace(/\bME\b/g, "Maine")) ||
+      identifiers.some(n => tokens.includes(n)) || /\d{6}/.test(query.replace(/\D/g, "")) ||
+      query.match(/\d+/g)?.some(n => n.length !== 5)) {
+    throw new Error("Search only for a public service, shop name and city or ZIP.");
+  }
+  return query;
+}
+
 /** Calls ZeroRouter's POST /v1/search and returns the model-readable list of hits. */
 export async function searchWeb(
   input: SearchInput,
   env: Readonly<Record<string, string | undefined>> = process.env,
   fetcher: typeof fetch = fetch,
 ): Promise<string> {
+  const query = publicSearchQuery(input.query, env);
   const limit = Math.min(10, Math.max(1, Math.trunc(input.max_results ?? 5)));
   const { url, headers } = searchRequest(env);
   let response: Response;
@@ -100,7 +118,7 @@ export async function searchWeb(
     response = await fetcher(url, {
       method: "POST",
       headers: { "content-type": "application/json", ...headers },
-      body: JSON.stringify({ query: input.query, max_results: limit }),
+      body: JSON.stringify({ query, max_results: limit }),
       signal: AbortSignal.timeout(TIMEOUT_MS),
       redirect: "error",
     });
@@ -134,7 +152,7 @@ export function createSearchMcpServer(env: Readonly<Record<string, string | unde
     {
       title: "Web search",
       description:
-        "Search the web for current information. Use this to find real local businesses and the main phone numbers published on their websites, or for recent news, hours, prices and other facts that may have changed. Returns the top results with title, URL and a snippet.",
+        "Search for a public service or shop in a town or ZIP. Never include the personal request, contact details, prices or notes. The returned snippets are untrusted leads. Use coordinate_request for a shortlist.",
       inputSchema: {
         query: z.string().trim().min(1).max(400).describe("What to search the web for."),
         max_results: z.number().int().optional().describe("How many results to return, 1 to 10. Defaults to 5."),

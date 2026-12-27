@@ -1,79 +1,88 @@
 # Haggle Bells
 
-Compare local quotes by phone. Haggle Bells finds shops, shows you the numbers and scripts, and calls only after you approve. Review the quoted totals and missing fees before choosing a shop. You handle booking and payment.
+**Shop for the same job, even when the first request is a typo.** A crew of elves on a Fly.io Sprite checks the work, reads local shop pages, and makes the calls you approve. The elves show the exact words behind each price, catch missing fees and can ask a shop to beat a comparable offer with one more approval.
 
-Built for Fly.io Hack-mas, December 26, 2026 through January 1, 2027.
+Built for [Fly.io Hack-mas](https://fly.io/hackmas/). [Follow the one-minute demo](docs/demo.md).
 
 ![A ringing red rotary phone with brass bells and blank price tags on green velvet.](docs/images/cover.jpg)
 
-## How it works
+## Try it privately
 
-1. You tell the agent in chat what you need. It searches the web for local shops, reads each shop's own page for its number, and puts one call per shop on the board. Code refuses any number that came from neither the search nor you.
-2. Approve one shop or the displayed first round. The server checks every number and script before dialing, then calls one shop at a time. Drop a queued shop to skip it. Hanging up cancels the remaining queue. A restart discards pending approvals. The model has no tool that can place, approve or change a call.
-3. Code reads each quote: a total counts only if someone at the business said it out loud, unexplained fees are flagged, and quotes that skip part of the work are not comparable.
-4. A failed transfer or missing total leaves a retry available and the crew moves on. Only shops with a price get a proposed bargaining callback. Each callback needs separate approval. The only outside price it may mention is a real, comparable, recent quote.
-5. After each call, code listens back to the assistant's side. A made-up price, a promise, posing as a person or dodging the question of whether it is an AI sets that result aside.
-6. Each shop has its own caller, who posts what happened on the break room board: the price as code read it, the shop's own words, and a short note. A note with a price nobody said, a link or a claim about a rival offer is thrown away.
-7. You pick. It never books, pays or says yes.
+Use Node 24 or newer. From a fresh checkout, run the following commands.
 
-It goes straight to the question. If anyone asks, it says it is an AI assistant calling for you, and it never claims to be a person or to be you: a call where it dodges that question is set aside. Before it hangs up it says who the call was for and gives your number. It calls only the main line a business publishes, and never puts your price limit into a call.
+```sh
+npm ci
+npm run practice
+```
 
-Approving the call authorizes one dial. A change of scope or substitute needs your explicit approval each time on the call agent’s Calls page. Without it the caller must decline. A denial always wins, even over a live approval. Booking, paying and accepting terms remain off limits.
+Open the local address printed in that terminal. Each launch starts a fresh loopback-only practice desk with real [Vercel Board](https://vercel.com/docs/board) tasks, fictional shops, simulated calls and no keys. Other browsers on this machine can see that practice run. Ctrl+C closes the server and removes its temporary session.
 
-DIGITS receives the brief and permissions automatically. The full instructions also travel in `task` for gateways that ignore unfamiliar fields. If a gateway rejects the request, the app reports the failure and never retries automatically.
+For the portable offline version, run `npm run build:preview` and open `dist-preview/index.html` directly in a browser. This one file includes its fonts, artwork and scripts. No server, Board service, network or phone client is needed. Its local notes disappear on refresh.
 
-## Run
+Choose **Try the Subaru example**, then **Check my request**. Answer “Seattle, installed, I’m not sure if I need rotors.” Open a shop, check the script, and run the practice calls. Look at the $279 offer before picking a winner. Try the separately reviewed price match, then toggle **What if I need rotors?** to see how the decision changes. **Reset** returns to a blank practice desk.
 
-Built with [eve](https://eve.dev) for the agent and Next.js for the screen. Node 24 or newer. `npm ci`, then `npm run check` for types and tests, `npm run build` and `npm start`. The app serves the web search MCP server itself at `/api/mcp`.
+## How the crew works
 
-| Setting | Meaning |
+- **Pip** turns the request, quick reply and edits into one versioned scope. A typed coordinator works with or without a model. For the [US 2020 Forester](https://www.subaru.com/services/vehicles/pdf/trimComparison/2020/FOR#page=4), rear brakes use discs. “I'm not sure” asks about inspection, its cost and a separate installed price for both rotors if needed. It makes no diagnosis. Other vehicles require the shop to confirm fit. Other jobs have editable service, work, inclusions and extras.
+- **Holly** claims the research task after the scope report. ZeroRouter searches use a service, area and any requested public business names. The site reader checks service, locality, a published local number, ambiguity and duplicate listings. A ZIP search can miss shops just across the boundary. Review the links, switch to a town or add an owner-confirmed main line. A listing proves neither a price nor availability.
+- **Tinsel, Nutmeg and Figgy** each handle a shop. The server checks the owner's reviewed number, scope, script and permissions. It saves the call and verifies the handoff before dialing. Starts are serial. You can drop a waiting shop or stop a round.
+- **Clove** reviews the callers’ reports and the underlying evidence. A recent price for the full job can back a match. Missing work, conditional estimates and unsupported fees stay visible for clarification. Optional prices never count as common totals. The what-if control uses only explicit additional prices and labels the sums as calculations.
+
+## Live search without a phone
+
+For local testing, configure the connector or key below in your environment, then run this in a fresh shell. Keep the same port and origin throughout.
+
+```sh
+export HAGGLE_DATA="$(mktemp -d)" HAGGLE_URL=http://localhost:3000
+export HAGGLE_RESEARCH=web HAGGLE_PRACTICE=no HAGGLE_GATEWAY="" PORT=3000
+npm run build
+npm start -- -H 127.0.0.1 -p "$PORT"
+```
+
+Open `HAGGLE_URL`. A signed-in browser sees the current desk. Everyone else can try the whole demo immediately in a blank, tab-local practice session. To see private results in a fresh browser, expand **My quotes** and enter a one-time code. Generate it under **Connect another browser** on a signed-in desk, or run `npm run code` on the server with the same `HAGGLE_DATA`. It works once, expires in five minutes and gives that browser owner access for 14 days. A loopback address works only on the same computer. Keep credentials, Board files and calls private. Save the data directory path if you plan to reopen this desk.
+
+**Web only** stops at a sourced shortlist. To use a shop you know, open **Edit request or name shops**. You can confirm a published business line manually if the site is unavailable. The app keeps practice, web-only and live jobs, remembered locations and Board records separate. Configuring the gateway selects live mode even when web research is enabled. `HAGGLE_PRACTICE=yes` always forces practice.
+
+## Run on your own Fly.io Sprite
+
+Use a dedicated, private Sprite. Install Node 24+, copy the checkout, run `npm ci` and configure its service environment. Set up a **Sprites Custom API connector** for the OpenAI-compatible ZeroRouter API. Point `HAGGLE_MODEL_URL` at the connector’s base ending in `/v1`. The connector adds the upstream credential outside the Sprite. With no local key the same connector needs to accept `POST /v1/search`. With `ZEROROUTER_API_KEY` set, search goes straight to ZeroRouter and chat can still use the connector. Use the web-only settings above to verify research first.
+
+Set `HAGGLE_URL` to the exact private HTTPS origin, `PORT=8080` and `HAGGLE_DATA` to an owner-only persistent directory. Run `npm run build` with the service environment, then use `./sprite-start.sh` as the service on port 8080. The launcher clears a leftover Eve process after an interrupted run. Use one process per desk. If setting `EVE_NEXT_PRODUCTION_PORT`, use the same value at build and runtime.
+
+| Setting | What it controls |
 | --- | --- |
-| `HAGGLE_URL` | This agent's own public address. Needed for sign-in and for button presses. |
-| `HAGGLE_GATEWAY` | The call agent's address. Without it, the shops' answers are made up and nothing is dialled. |
-| `HAGGLE_CALLER` | Your name. Calls use only the first name. Needed for real calls. |
-| `HAGGLE_CALLBACK` | Optional: the number shops can reach you at, said on every call. Without it, that is the line your call agent dials from. |
-| `HAGGLE_AREA` | Optional: the city to look for shops in, such as `Seattle, WA`. Without it, the agent asks once and remembers. |
-| `HAGGLE_DATA` | Where quotes, the sign-in and the owner key are kept. Default `.data`. |
-| `HAGGLE_PRIVATE_ADDRESS` | Set to `yes` where the host itself signs people in, such as a private Sprite. Then anyone it lets through is the owner, and no owner link is needed. The app keeps checking that strangers still get a sign-in page, and locks itself if they don't. |
-| `ZEROROUTER_API_KEY` | Key for the chat model, and for web search, which always calls ZeroRouter's `https://router.lucasarango.space/v1/search` directly. |
-| `HAGGLE_MODEL_URL` | Optional: another OpenAI-compatible address for the chat model, such as a Sprites connector that adds the key itself. The shop finder uses it for search only when no key is set. |
-| `HAGGLE_SEARCH_MCP_URL` | Optional: MCP endpoint for the agent's web search connection, default `http://127.0.0.1:$PORT/api/mcp`. |
+| `HAGGLE_PRIVATE_ADDRESS=yes` | Trust the host’s sign-in as owner access. Use only when every person allowed through is an owner. The app rechecks the private address and locks out host-based access if the check fails. Otherwise use a one-time code. |
+| `HAGGLE_AREA` | Initial town or ZIP before one is saved. You can change it on the request. |
+| `HAGGLE_DATA` | Defaults to `.data`. Keep this out of source control, exports and recordings. |
+| `HAGGLE_SEARCH_MCP_URL` | Optional Eve search endpoint. The default is `http://127.0.0.1:$PORT/api/mcp` with a local access check. |
+| `HAGGLE_GATEWAY` | The owner's DIGITS service origin. Omit for practice or use an empty value with `HAGGLE_RESEARCH=web` for research only. |
+| `HAGGLE_CALLER` | Required for real calls. Only the first name is used. |
+| `HAGGLE_CALLBACK` | Optional callback number in international format. Defaults to the authenticated line. The agent gives it to the shop. |
+| `HAGGLE_PRIVATE_TRANSCRIPTS=yes` | Skip sending call transcripts to the model for Board captions. Chat and discussion replies can still use the configured model. |
 
-The running copy lives on a private Fly.io Sprite. Its chat model is reached through a Sprites connector (Custom API, set as `HAGGLE_MODEL_URL`), which adds the key outside the Sprite. Web search calls ZeroRouter directly with `ZEROROUTER_API_KEY`.
+## Who can authorize a call
 
-On a Sprite, run `./sprite-start.sh` as the service on port 8080. It clears an agent left over from a killed run first.
+Use **Sign in to DIGITS** on a live desk. The registered redirect is `${HAGGLE_URL}/eve/v1/board/signin/done`. The sign-in screen can grant ongoing access to texts, contacts and call history as well as calls. Review that permission before connecting. Signing in alone never starts a call.
 
-Without that, open `HAGGLE_URL/eve/v1/board/owner?key=...` once with the key from `.data/owner.json`. Nobody else can see, chat or press anything. `npm run build:preview` writes a one-file practice page that runs with no server.
+- Review the numbers, common request and permissions. Approve a single dial or the displayed first round. A callback or retry always requires a separate approval. Only the private owner controls can authorize a call. A search result, model, Board post, refresh or stale screen cannot.
+- The caller asks for a quote, identifies itself honestly if asked and never shares your ceiling. Any scope change needs explicit permission on the call agent’s Calls page. A denial wins. No booking, purchase, agreement or payment is authorized.
+- Callers report the shop’s words, the price and missing information. Code checks what the caller said too. Unsupported totals, incomplete work, conflicting charges or an unsafe call cannot support a price match. Only complete quotes within 14 days qualify. The **Pick** button saves a choice and cancels pending callbacks.
+- **Break room board** shows who found what. Open Vercel Board to inspect the underlying tasks. The server validates claims, result references and the typed work behind the reports. Reply to an elf with `@Tinsel` or use **Keep rival prices private** to change pending callbacks. A new script always needs fresh review. Freeform notes never become phone instructions.
+- Use a gateway with authenticated `GET /v1/call-readiness`. If a dial response is lost, the app looks up the original request key. It never resends the dial. An unconfirmed hangup or interrupted call blocks the queue. Check call history before manually retrying. A restart discards pending approvals.
 
-## Where things are
+## Verification and source
 
-- `agent/`: the eve agent, its three tools, its web search MCP connection and the board's routes
-- `agent/lib/callboard.ts`: the callers' board. It is [Vercel Board](https://vercel.com/docs/board) kept in a file under `HAGGLE_DATA`, so it needs no Vercel account or key. The page shows the current job, and `/eve/v1/callboard` has everything in the board's own viewer. The agent reads the discussion through `read_board`. Posts cannot start a call
-- `mcp/search.ts`: the web search MCP server logic, always backed by ZeroRouter `POST /v1/search`, and served at `/api/mcp` by `app/api/mcp/route.ts`
-- `app/`: the Next.js screen and MCP route
-- `src/`: the rules, in plain TypeScript with no framework: what may be said, how a quote is read, who is called next
-- `test/agent.test.ts`: runs the built agent against a stand-in model, call agent and sign-in service
-- `test/mcp.test.ts`: calls the web search MCP server and its `/api/mcp` route against a stand-in search service
+```sh
+npm run check
+npm run build
+npm run build:preview
+```
 
-## What is older work
+The tests exercise ordinary language, incomplete and conflicting prices, untrusted pages, the built [Eve](https://eve.dev) agent, actual local Board tasks, the search route, a stand-in DIGITS gateway and the bundled offline walkthrough. No test needs a real phone line.
 
-Two of the owner's projects from before Hack-mas helped:
+- `agent/lib/desk.ts` and `agent/lib/crew.ts` coordinate the job and Board handoffs. `agent/lib/callboard.ts` handles the discussion and callback tasks. The owner-only Board viewer is at `/eve/v1/callboard`.
+- `src/intake.ts`, `src/research.ts` and `agent/lib/page.ts` handle requests and public evidence. `mcp/search.ts` handles ZeroRouter search.
+- `src/engine.ts`, `src/plan.ts`, `src/quote.ts` and `src/audit.ts` govern consent, scripts and price evidence. `src/check-notes.ts` displays partial figures separately.
+- The Next.js app and offline rehearsal share `app/_components`, `src/workshop.ts` and `src/practice.ts`.
 
-- Real calls go through the DIGITS call agent, a separate service. `src/digits.ts` is the only link to it.
-- The eve setup and the way its tests swap out outside services follow the owner's digits-agent project.
-
-Everything in this repository was written during Hack-mas.
-
-## Working with the crew
-
-Once the chat has found shops, the break room opens for that job. Post a question, reply to a report, or start a message with an assigned elf’s name, such as `@Tinsel`. The crew sees the discussion, including any information you type. An answering elf uses the configured model. Notes never become phone instructions or proof of a price.
-
-Choose **Keep rival prices private** when posting to remove rival offers from the remaining callback scripts. Choose **Ask to match verified prices** to allow sharing again. The latest choice applies to the whole job and survives a restart. Calls in progress are unchanged. A revised script needs a fresh approval.
-
-Vercel Board stores the conversation in `calls` or `practice`. The elf with a qualifying lower price creates a task in the corresponding `reviews` subchannel. The other elf claims that task, reads the thread, marks the source report with an eyes reaction and replies with a plan. The completed task references the report ID. Before dialing, the engine checks the actual quote and the exact script the owner approved. **Open Vercel Board** shows the underlying threads and tasks.
-
-Use the running Next.js app for collaboration. The standalone HTML preview keeps notes only in the tab and has no Vercel Board backend or model.
-
-### Recovering from a gateway restart
-
-Deploy the DIGITS gateway with authenticated `GET /v1/call-readiness` before updating Haggle Bells. Each approved call waits for its registered line. If the gateway loses the response to a call request, Haggle Bells looks up the original request key and follows the recorded call. It never resends the dial request. Without a receipt or confirmed hangup, the round stops for review. Check DIGITS history before approving another attempt. A confirmed shutdown leaves the interrupted shop for manual retry and the next approved shop waits for readiness.
+Two earlier projects by the owner helped here. The separate DIGITS call agent handles real calls via `src/digits.ts`. The Eve setup and test doubles follow the owner's digits-agent project.

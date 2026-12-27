@@ -7,7 +7,7 @@ async function show(request: Request): Promise<Response> {
   const at = await desk();
 
   if (!(await at.isOwner(request))) {
-    return new Response("Open Haggle Bells with your owner link.", { status: 401 });
+    return new Response("This board is private. Sign in under My quotes.", { status: 401 });
   }
 
   // Next passes requests on under its own name. The viewer has to see the address the owner is on.

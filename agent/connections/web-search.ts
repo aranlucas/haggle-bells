@@ -1,3 +1,4 @@
+import { searchToken } from "../../mcp/local.ts";
 import { defineMcpClientConnection } from "eve/connections";
 
 function searchMcpUrl(): string {
@@ -18,6 +19,9 @@ function searchMcpUrl(): string {
  */
 export default defineMcpClientConnection({
   url: searchMcpUrl(),
+  ...(process.env["HAGGLE_SEARCH_MCP_URL"] ? {} : {
+    headers: async () => ({ "x-haggle-search": await searchToken() ?? "" }),
+  }),
   description: "Web search: find current businesses, their websites, and the main phone numbers they publish.",
   tools: { allow: ["web_search"] },
 });

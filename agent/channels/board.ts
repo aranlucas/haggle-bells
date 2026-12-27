@@ -1,19 +1,22 @@
 import { defineChannel, GET, POST } from "eve/channels";
 import { z } from "zod";
 import { callFields } from "../../src/brief.ts";
+import { IntakeError, turn } from "../../src/intake.ts";
 import { NotAllowed } from "../../src/engine.ts";
 import { PlanError } from "../../src/plan.ts";
 import { SignInError } from "../../src/signin.ts";
-import { desk, DeskError, KNOCK_HEADER, OWNER_COOKIE, type Desk } from "../lib/desk.ts";
+import { desk, DeskError, KNOCK_HEADER, type Desk } from "../lib/desk.ts";
 
 const HEADERS = { "Cache-Control": "no-store" };
-const approval = callFields.extend({ id: z.string(), opening: z.string(), task: z.string() });
-const round = z.array(approval.extend({ phone: z.string() })).min(1).max(5);
+const approval = callFields.extend({ id: z.string(), phone: z.string(), seal: z.string(), opening: z.string(), task: z.string() });
+const round = z.array(approval).min(1).max(5);
 const planId = z.object({ id: z.string() });
-const pick = z.object({ businessId: z.string() });
+const pick = z.object({ businessId: z.string(), jobId: z.string(), total: z.number().int() });
+const revision = z.strictObject({ base: z.string() });
+const answerTurn = revision.extend({ input: turn });
 
 const refuse = (status: number, error: string) => Response.json({ error }, { status, headers: HEADERS });
-const LOCKED = "Open Haggle Bells with your owner link.";
+const LOCKED = "This desk is private. Sign in under My quotes.";
 const go = (to: string, cookie?: string) =>
   new Response(null, { status: 303, headers: { ...HEADERS, Location: to, ...(cookie ? { "Set-Cookie": cookie } : {}) } });
 
@@ -22,7 +25,7 @@ async function answer(run: () => Promise<Response>): Promise<Response> {
   try {
     return await run();
   } catch (error) {
-    if ([NotAllowed, PlanError, DeskError, SignInError].some((known) => error instanceof known)) {
+    if ([NotAllowed, PlanError, DeskError, SignInError, IntakeError].some((known) => error instanceof known)) {
       return refuse(409, (error as Error).message);
     }
 
@@ -43,8 +46,8 @@ async function start(at: Desk, body: unknown, batch: boolean) {
 
   // The checks run before the first pause, so a refusal gets back and the call then runs on.
   let refused: unknown;
-  const haggle = at.active();
   const seen = batch ? round.parse(body) : approval.parse(body);
+  const haggle = at.reviewed(Array.isArray(seen) ? seen : [seen]);
   const pending = Array.isArray(seen) ? haggle.collect(seen) : haggle.approve(seen.id, seen);
   const call = pending.catch((error: unknown) => {
     refused = error;
@@ -59,6 +62,17 @@ async function start(at: Desk, body: unknown, batch: boolean) {
 }
 
 const ACTIONS: Record<string, (at: Desk, body: unknown) => Promise<unknown>> = {
+  request: async (at, body) => {
+    const { base, input } = answerTurn.parse(body);
+    return at.request(base, input, false);
+  },
+  search: async (at, body) => {
+    const { base, input } = answerTurn.parse(body);
+    return at.request(base, input, true);
+  },
+  edit: (at, body) => at.reset(revision.parse(body).base, true),
+  reset: (at, body) => at.reset(revision.parse(body).base, false),
+  prepare: (at, body) => at.prepare(revision.parse(body).base),
   post: async (at, body) => {
     const note = z.object({
       jobId: z.string(), id: z.uuid(), text: z.string().trim().min(1).max(1000),
@@ -84,7 +98,15 @@ const ACTIONS: Record<string, (at: Desk, body: unknown) => Promise<unknown>> = {
   hangup: async (at, body) => (at.active().hangUp(planId.parse(body).id), at.view()),
   skip: async (at, body) => (at.active().skip(planId.parse(body).id), at.view()),
   retry: async (at, body) => (at.active().retry(planId.parse(body).id), at.view()),
-  choose: async (at, body) => (at.active().choose(pick.parse(body).businessId), at.view()),
+  choose: async (at, body) => {
+    const { jobId, businessId, total } = pick.parse(body);
+    const current = at.active();
+    if (current.state.job.id !== jobId || !current.current().some(q => q.businessId === businessId && q.total === total)) {
+      throw new NotAllowed("The price changed. Check the latest quote.");
+    }
+    current.choose(businessId);
+    return at.view();
+  },
 };
 
 /** The board's own routes. A person's button press is the only thing that can start a call. */
@@ -96,12 +118,39 @@ export default defineChannel({
         const key = new URL(request.url).searchParams.get("key") ?? "";
 
         if (!at.isOwnerKey(key)) {
-          return refuse(403, "That owner link is not right.");
+          return refuse(403, "That sign-in is invalid.");
         }
 
-        const secure = at.self.startsWith("https://") ? "; Secure" : "";
-
-        return go("/", `${OWNER_COOKIE}=${key}; HttpOnly; SameSite=Lax; Path=/; Max-Age=1209600${secure}`);
+        return go("/", at.ownerCookie());
+      }),
+    ),
+    // A bare URL always opens. New browsers get an empty, in-tab rehearsal
+    // without a desk identifier, Board data, grant or ability to run actions.
+    GET("/eve/v1/board/session", (request) =>
+      answer(async () => {
+        const at = await desk();
+        if (!(await at.isOwner(request))) return Response.json({ guest: true }, { headers: HEADERS });
+        return Response.json({ view: await at.view(), canPair: at.hasCookie(request) }, { headers: HEADERS });
+      }),
+    ),
+    POST("/eve/v1/board/browser", (request) =>
+      answer(async () => {
+        const at = await desk();
+        const self = new URL(at.self);
+        if (request.headers.get("origin") !== self.origin ||
+            !(self.protocol === "https:" || self.protocol === "http:" && ["localhost", "127.0.0.1", "[::1]"].includes(self.hostname))) {
+          return refuse(403, "Use this desk’s secure address.");
+        }
+        const input = z.discriminatedUnion("action", [
+          z.strictObject({ action: z.literal("issue") }),
+          z.strictObject({ action: z.literal("redeem"), code: z.string().regex(/^\d{8}$/) }),
+        ]).parse(await request.json());
+        if (input.action === "issue") {
+          if (!at.hasCookie(request)) return refuse(401, LOCKED);
+          return Response.json(await at.issueCode(), { headers: HEADERS });
+        }
+        if (!await at.redeemCode(input.code)) return refuse(403, "That code is incorrect or expired. Generate a new code on your signed-in device.");
+        return Response.json({ connected: true }, { headers: { ...HEADERS, "Set-Cookie": at.ownerCookie() } });
       }),
     ),
     GET("/eve/v1/board", (request) =>
@@ -139,7 +188,10 @@ export default defineChannel({
           return refuse(401, LOCKED);
         }
 
-        return run ? Response.json(await run(at, await request.json()), { headers: HEADERS }) : refuse(404, "Nothing here.");
+        if (!run) return refuse(404, "Nothing here.");
+        const result = await run(at, await request.json());
+        await at.flush();
+        return Response.json(result, { headers: HEADERS });
       }),
     ),
   ],

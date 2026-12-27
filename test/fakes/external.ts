@@ -3,16 +3,20 @@ import type { Hit } from "../../src/shops.ts";
 
 /**
  * Replaces agent/lib/external.ts in the test copy. The model obeys whatever it is told: it makes
- * exactly the tool calls the newest JSON message lists. So these tests show what a fooled model
- * can and cannot do. INVENTED stands for a phone number the owner never typed.
+ * the tool calls in JSON messages. Each ordinary sentence goes to the coordinator with no model-
+ * provided fields. INVENTED stands for a phone number the owner never typed.
  */
 export const model = mockModel(async ({ messages, userMessages, toolResults, tools }) => {
   await fetch(`${process.env["FAKE_WORLD"]}/model`, {
     method: "POST",
     body: JSON.stringify({ tools: tools.map(({ name }) => name), prompt: messages.map(({ text }) => text).join("\n") }),
   });
-  const calls = userMessages.flatMap((text) => (text.includes("[{") ? (JSON.parse(text.slice(text.indexOf("[{")).replaceAll("INVENTED", "+12065550177")) as { name: string; input: object }[]) : []));
-  const next = calls[toolResults.length];
+  const calls = userMessages.flatMap((text) => text.includes("[{")
+    ? JSON.parse(text.slice(text.indexOf("[{")).replaceAll("INVENTED", "+12065550177")) as { name: string; input: object }[]
+    : []);
+  // Eve can inject a connection hint with a user role. Only dispatch the latest real turn once.
+  const next = calls.length ? calls[toolResults.length] :
+    messages.at(-1)?.role === "user" ? { name: "coordinate_request", input: {} } : undefined;
 
   return next ? { toolCalls: [next] } : `done ${JSON.stringify(toolResults.at(-1)?.output ?? "")}`;
 });

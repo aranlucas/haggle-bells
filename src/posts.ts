@@ -36,7 +36,7 @@ function headline(plan: CallPlan, quote: Quote, before: Quote | undefined): stri
   }
 
   if (plan.kind === "bargain" && before?.total !== undefined) {
-    return quote.total < before.total ? `Down to ${dollars(quote.total)} from ${dollars(before.total)}` : `Still ${dollars(quote.total)}`;
+    return quote.total < before.total ? `Down to ${dollars(quote.total)} from ${dollars(before.total)}` : quote.total > before.total ? `Updated to ${dollars(quote.total)} from ${dollars(before.total)}` : `Still ${dollars(quote.total)}`;
   }
 
   return comparable(quote, new Date(quote.heardAt)) ? `${dollars(quote.total)} for the whole job` : `${dollars(quote.total)}, but check it twice`;
@@ -91,7 +91,7 @@ function postFor(state: State, plan: CallPlan, record: CallRecord): Post {
     stamp: comparable(quote, new Date(quote.heardAt)) ? "nice" : "check",
     headline: headline(plan, quote, heard[at - 1]),
     points: [
-      ...(mentioned ? [`I told them about a real ${dollars(used)} quote from another shop.`] : []),
+      ...(mentioned ? [`I told them about a ${state.businesses.some(s => s.evidence?.kind === "fixture") ? "simulated" : "real"} ${dollars(used)} quote from another shop.`] : []),
       ...(quote.proof ? [`They said: "${quote.proof}"`] : []),
       // With no total there is nothing yet for the rest of the fine print to be about.
       ...(quote.total === undefined ? quote.problems.filter((problem) => problem.code === "no_total") : quote.problems).map((problem) => problem.text),

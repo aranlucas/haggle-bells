@@ -11,7 +11,8 @@ const TENS: Record<string, number> = {
 };
 const CURRENCY = new Set(["dollars", "dollar", "bucks"]);
 
-const DIGITS = /\$\s?(\d{1,3}(?:,\d{3})+|\d+)(?:\.(\d{2}))?(?!\d)|\b(\d{1,3}(?:,\d{3})+|\d+)(?:\.(\d{2}))?\s?(?:dollars|bucks)\b/gi;
+// Never read the whole-dollar prefix of a malformed amount or the fractional part as a separate price.
+const DIGITS = /(?:\$|\bUSD)\s?(\d{1,3}(?:,\d{3})+|\d+)(?:\.(\d{1,2}))?(?!\d|[.,]\d)(?:\s?(?:dollars?|bucks)\b)?|(?<![\w.,])(\d{1,3}(?:,\d{3})+|\d+)(?:\.(\d{1,2}))?\s?(?:dollars?|bucks|USD)\b/gi;
 
 function spoken(words: string[]): number | undefined {
   let total = 0;
@@ -43,16 +44,26 @@ function spoken(words: string[]): number | undefined {
   return seen ? total + group : undefined;
 }
 
+/** Include a spoken fraction in the same amount, so $250.75 cannot back a $250 quote. */
+function fraction(rest: string): number {
+  const part = rest.match(/^\s+(?:and\s+)?(\d{1,2}|[a-z]+(?:[ -][a-z]+)?)\s+cents?\b/i)?.[1]?.toLowerCase();
+  if (!part) return 0;
+  const cents = /^\d+$/.test(part) ? Number(part) : spoken(part.split(/[ -]/));
+  return cents !== undefined && cents < 100 ? cents : 0;
+}
+
 /** Every dollar amount in a piece of speech, in order, without duplicates. */
 export function amountsIn(text: string): Cents[] {
   const found: { at: number; cents: Cents }[] = [];
 
   for (const match of text.matchAll(DIGITS)) {
     const whole = (match[1] ?? match[3] ?? "").replaceAll(",", "");
-    found.push({ at: match.index, cents: Number(whole) * 100 + Number(match[2] ?? match[4] ?? 0) });
+    const decimal = match[2] ?? match[4];
+    const cents = decimal ? Number(decimal.padEnd(2, "0")) : fraction(text.slice(match.index + match[0].length));
+    found.push({ at: match.index, cents: Number(whole) * 100 + cents });
   }
 
-  const words = [...text.toLowerCase().matchAll(/[a-z]+/g)].map((m) => ({ word: m[0], at: m.index }));
+  const words = [...text.toLowerCase().matchAll(/[a-z]+|\d+/g)].map((m) => ({ word: m[0], at: m.index }));
 
   for (let end = 0; end < words.length; end += 1) {
     if (!CURRENCY.has(words[end]?.word ?? "")) {
@@ -61,7 +72,7 @@ export function amountsIn(text: string): Cents[] {
 
     let start = end;
     const isNumber = (word: string) =>
-      word in UNITS || word in TENS || word === "hundred" || word === "thousand" || word === "and";
+      Object.hasOwn(UNITS, word) || Object.hasOwn(TENS, word) || word === "hundred" || word === "thousand" || word === "and";
 
     while (start > 0 && isNumber(words[start - 1]?.word ?? "")) {
       start -= 1;
@@ -74,24 +85,30 @@ export function amountsIn(text: string): Cents[] {
 
     const value = spoken(words.slice(start, end).map((w) => w.word));
 
-    if (value !== undefined) {
-      found.push({ at: words[start]?.at ?? 0, cents: value * 100 });
+    const currency = words[end];
+    if (value !== undefined && currency) {
+      const cents = fraction(text.slice(currency.at + currency.word.length));
+      found.push({ at: words[start]?.at ?? 0, cents: value * 100 + cents });
     }
   }
 
-  return [...new Set(found.sort((a, b) => a.at - b.at).map((f) => f.cents))];
+  return [...new Set(found.sort((a, b) => a.at - b.at).map((f) => f.cents).filter(Number.isSafeInteger))];
 }
 
 const HEDGE =
-  /\b(about|around|roughly|approximately|approx|starting|starts|from|depends|depending|estimate|estimated|ballpark|between|or so|up to|at least|minimum|maybe|probably)\b|\d\s?-\s?\$?\d/i;
+  /\b(about|around|roughly|approximately|approx|starting|starts|from|depends|depending|estimates?|estimated|ballpark|between|or so|or more|or less|and change|up to|at least|as low as|minimum|maybe|probably|give or take|could be|might be|subject to|range|ish)\b|\d\s*(?:[-–—]|to)\s*\$?\d/i;
+
+export const uncertain = (text: string) => HEDGE.test(text) || /[-−]\s*\$|\$\s*-|\$\s*[\d,.]+\s*\+/.test(text);
 
 /** One amount and no hedging words, or it is not a price anyone can hold the business to. */
 export function firmAmount(text: string | undefined): Cents | undefined {
-  if (!text || HEDGE.test(text)) {
+  if (!text || uncertain(text)) {
     return undefined;
   }
 
-  const amounts = amountsIn(text);
+  // The structured price fields sometimes omit currency. A date or vehicle year in prose cannot qualify.
+  const trimmed = text.trim();
+  const amounts = amountsIn(/^\d+(?:\.\d{1,2})?$/.test(trimmed) ? "$" + trimmed : trimmed);
 
   return amounts.length === 1 ? amounts[0] : undefined;
 }

@@ -8,7 +8,8 @@ import { Haggle } from "../src/engine.ts";
 import { amountsIn, firmAmount } from "../src/money.ts";
 import { checkBusiness, findLeverage, planBargain, planQuote } from "../src/plan.ts";
 import { haggleInput, jobFrom } from "../src/job.ts";
-import { findShops, numberOn, numbersIn } from "../src/shops.ts";
+import { research } from "../src/research.ts";
+import { numbersIn } from "../src/shops.ts";
 import { PracticeCaller, practiceBusinesses, practiceJob } from "../src/practice.ts";
 import { comparable, readQuote } from "../src/quote.ts";
 import type { Business, CallResult, Line } from "../src/types.ts";
@@ -65,9 +66,9 @@ test("the owner's ceiling never reaches a call", () => {
   assert.throws(() => planQuote(leaky, suds, "p"), /never appear/);
 });
 
-test("a call opens with only the question, and says who it was for before it ends", () => {
+test("the opening gives recording notice and first name, AI questions get an honest answer", () => {
   const plan = planQuote(practiceJob, suds, "p");
-  assert.equal(plan.opening, `Could I get a price for ${practiceJob.request}?`);
+  assert.equal(plan.opening, `Hi, I’m calling for Lucas. This call is recorded in a transcript. May I get a price for ${practiceJob.request}?`);
   assert.match(plan.task, /say plainly: "I'm an AI assistant calling for Lucas\."/);
   assert.match(plan.task, /Never claim or hint that you are a person, or that you are Lucas/);
   assert.match(plan.task, /You can reach Lucas at 206-555-0100/);
@@ -108,7 +109,7 @@ test("not mentioning AI is fine until someone asks", () => {
 });
 
 test("waiting calls take on new wording, and finished ones keep theirs", () => {
-  const state = Haggle.create(practiceJob, [suds, { ...suds, id: "other", name: "Other" }]);
+  const state = Haggle.create(practiceJob, [suds, { ...suds, id: "other", name: "Other", phone: "+12065550188" }]);
   const [first, second] = state.plans;
   assert.ok(first && second);
   first.opening = "Old words.";
@@ -117,7 +118,7 @@ test("waiting calls take on new wording, and finished ones keep theirs", () => {
   const haggle = new Haggle(state, new PracticeCaller());
   haggle.reword();
   assert.deepEqual(haggle.state.plans.map((plan) => [plan.id, plan.state, plan.opening]), [
-    [first.id, "waiting", `Could I get a price for ${practiceJob.request}?`],
+    [first.id, "waiting", `Hi, I’m calling for Lucas. This call is recorded in a transcript. May I get a price for ${practiceJob.request}?`],
     [second.id, "done", "Old words."],
   ]);
 });
@@ -295,15 +296,11 @@ test("a job from chat keeps the owner's name, number and limit out of the model'
 
 test("numbers are read the way people write them", () => {
   assert.deepEqual(numbersIn("Call (206) 555-0111, 206.555.0122 or +1 206 555 0133. Order 20655501445 or 2026-12-26."), ["+12065550111", "+12065550122", "+12065550133"]);
-  assert.equal(numberOn('<script>var a="425-555-0199"</script><p>206-555-0111</p><a href="tel:%28206%29%20555-0122">Call</a>'), "+12065550122");
-  assert.equal(numberOn('<a href="tel:8005550100">Free</a> Fax 206-555-0111'), "+12065550111");
-  assert.equal(numberOn("<p>206-555-0111 or 206-555-0122</p>", "+12065550122"), "+12065550122");
-  assert.equal(numberOn("<p>No phone here</p>"), undefined);
 });
 
 test("shops come from their own sites, never from listings or pages that will not load", async () => {
-  const shops = await findShops({
-    search: async (query) => query.startsWith("best") ? Promise.reject(new Error("busy")) : [
+  const { shops, skipped, issue } = await research({
+    search: async (query) => query.startsWith("local") ? Promise.reject(new Error("busy")) : [
       { title: "List", url: "https://m.yelp.com/x", content: "206-555-0199" },
       { title: "Seen only", url: "https://seen.example/", content: "206-555-0122" },
       { title: "Own page", url: "https://www.own.example/a?b=c", content: "" },
@@ -311,13 +308,14 @@ test("shops come from their own sites, never from listings or pages that will no
       { title: "Nothing", url: "https://none.example/", content: "hello" },
       { title: "Unsafe", url: "http://plain.example/", content: "206-555-0144" },
     ],
-    read: async (url) => url.includes("own") ? "206-555-0111" : undefined,
-  }, "brakes", "Seattle");
-  assert.deepEqual(shops.map(({ site, phone, onOwnPage, url }) => [site, phone, onOwnPage, url]), [
-    ["own.example", "+12065550111", true, "https://www.own.example/a"],
-    ["seen.example", "+12065550122", false, "https://seen.example/"],
+    read: async url => url.includes("own") ? '<h1>Seattle brake repair</h1><script>var a="425-555-0199"</script>' +
+      '<a href="tel:%28206%29%20555-0111">Call</a> Fax 206-555-0144' : undefined,
+  }, { terms: "brake repair", area: "Seattle", named: [] });
+  assert.deepEqual(shops.map(({ phone, evidence, url }) => [phone, evidence?.kind, url]), [
+    ["+12065550111", "website", "https://www.own.example/a"],
   ]);
-  await assert.rejects(findShops({ search: () => Promise.reject(new Error("down")), read: async () => "" }, "x", "y"), /down/);
+  assert.match(issue!, /Search/);
+  assert.ok(skipped.some(hit => hit.site === "seen.example" && /snippet/.test(hit.reason)));
 });
 
 test("callers report only what happened on their call", async () => {
@@ -506,4 +504,33 @@ test("missing receipt stops the round, and cancellation while waiting never send
     assert.equal(h.state.plans[0]?.failure, cancel ? "stopped" : "error");
     if (!cancel) assert.match(h.state.plans[0]?.note ?? "", /502.*unconfirmed/);
   }
+});
+
+test("DIGITS completes an in-progress utterance on the live desk without repeating it", async () => {
+  let polls = 0;
+  const line = "+12065550198";
+  const job = { ...practiceJob, callback: line, line };
+  const caller = new DigitsCaller({
+    origin: "https://calls.example", retryMs: 0, token: async () => "t",
+    fetch: async url => {
+      const path = new URL(String(url)).pathname;
+      if (path.endsWith("/call-readiness")) return Response.json({ ready: true, line });
+      if (path === "/v1/calls") return Response.json({ call_id: "q" });
+      polls += 1;
+      return Response.json({
+        call_id: "q", completed: polls === 4, answered_at: "2026-12-27T18:00:00Z", error: null, findings: [],
+        transcripts: [{ user: "user", text: polls === 1 ? "Thank you for" : "Thank you for calling." }],
+      });
+    },
+  });
+  const live: string[][] = [];
+  const state = Haggle.create(job, [suds]);
+  const haggle = new Haggle(state, caller, { changed: current => {
+    if (current.plans[0]?.state === "calling") live.push(current.records[0]!.lines.map(l => l.text));
+  } });
+  const plan = state.plans[0]!;
+  await haggle.approve(plan.id, plan);
+  assert.deepEqual(live.filter(lines => lines.length), [["Thank you for"], ["Thank you for calling."]]);
+  assert.equal(state.records[0]?.lines.length, 1);
+  assert.equal(plan.failure, "no_price");
 });

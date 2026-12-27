@@ -68,6 +68,12 @@ export class SignIn {
 
   /** Returns the address the owner opens to approve this agent. */
   async start(): Promise<string> {
+    // The locally installed desk uses a loopback redirect. Deployed web clients require HTTPS.
+    const back = new URL(this.redirect);
+    const loopback = ["127.0.0.1", "localhost", "[::1]"].includes(back.hostname);
+    if (back.protocol !== "https:" && !(loopback && back.protocol === "http:")) {
+      throw new SignInError("Use an HTTPS address or the installed desk’s local loopback address.");
+    }
     const metadata = await this.discover();
     const client = await this.json<{ client_id?: string }>(metadata.registration_endpoint, {
       method: "POST",
@@ -75,7 +81,7 @@ export class SignIn {
       body: JSON.stringify({
         client_name: "Haggle Bells",
         token_endpoint_auth_method: "none",
-        application_type: "web",
+        application_type: loopback ? "native" : "web",
         grant_types: ["authorization_code", "refresh_token"],
         response_types: ["code"],
         redirect_uris: [this.redirect],

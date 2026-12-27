@@ -4,6 +4,10 @@ import type { AddressInfo } from "node:net";
 import { after, before, test } from "node:test";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { searchToken } from "../mcp/local.ts";
 import { POST } from "../app/api/mcp/route.ts";
 import { startSearchServer, type RunningSearchServer } from "../mcp/search.ts";
 
@@ -170,6 +174,10 @@ test("a failed search is a tool error without the upstream address or key", asyn
 });
 
 test("the app's /api/mcp route serves web_search", async () => {
+  const original = process.env["HAGGLE_DATA"];
+  const testData = await mkdtemp(join(tmpdir(), "haggle-mcp-"));
+  process.env["HAGGLE_DATA"] = testData;
+  await writeFile(join(testData, "owner.json"), JSON.stringify({ key: crypto.randomUUID() }));
   const oldRoot = process.env["ZEROROUTER_ROOT"];
   const oldKey = process.env["ZEROROUTER_API_KEY"];
 
@@ -180,10 +188,11 @@ test("the app's /api/mcp route serves web_search", async () => {
     const wrongMethod = await POST(new Request("http://127.0.0.1:8080/api/mcp", { method: "GET" }));
     assert.equal(wrongMethod.status, 405);
 
+    assert.equal((await POST(new Request("http://127.0.0.1:8080/api/mcp", { method: "POST" }))).status, 403);
     const response = await POST(
       new Request("http://127.0.0.1:8080/api/mcp", {
         method: "POST",
-        headers: { "content-type": "application/json", accept: "application/json, text/event-stream" },
+        headers: { "x-haggle-search": (await searchToken())!, "content-type": "application/json", accept: "application/json, text/event-stream" },
         body: JSON.stringify({
           jsonrpc: "2.0",
           id: 1,
@@ -200,7 +209,24 @@ test("the app's /api/mcp route serves web_search", async () => {
     assert.match(text(payload.result), /^1\. Shop 1\nhttps:\/\/shop1\.example/);
     assert.equal(seen.at(-1)?.auth, "Bearer route-key");
   } finally {
+    setEnv("HAGGLE_DATA", original);
+    await rm(testData, { recursive: true, force: true });
     setEnv("ZEROROUTER_ROOT", oldRoot);
     setEnv("ZEROROUTER_API_KEY", oldKey);
   }
+});
+
+test("the local Sprite connector can authenticate search without a key, and private queries never leave", async () => {
+  const server = await open({ HAGGLE_MODEL_URL: upstreamUrl + "/v1", HAGGLE_CALLER: "Lucas Test" });
+  seen.length = 0;
+  try {
+    for (const query of ["my budget $390", "private note", "call back +12065550118", "brake repair for Lucas", "shop under 500", "personal@example.net"]) {
+      const result = await server.client.callTool({ name: "web_search", arguments: { query } });
+      assert.equal((result as ToolResult).isError, true, query);
+    }
+    assert.equal(seen.length, 0);
+    const result = await server.client.callTool({ name: "web_search", arguments: { query: "brake repair 98115" } });
+    assert.equal((result as ToolResult).isError ?? false, false);
+    assert.deepEqual(seen, [{ url: "/v1/search", auth: undefined, body: { query: "brake repair 98115", max_results: 5 } }]);
+  } finally { await server.close(); }
 });

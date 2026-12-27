@@ -1,4 +1,3 @@
-import { createHash } from "node:crypto";
 import path from "node:path";
 import { board, BoardError } from "@vercel/board";
 import { local } from "@vercel/board/backend-local";
@@ -8,12 +7,12 @@ import { amountsIn, dollars } from "../../src/money.ts";
 import { findLeverage } from "../../src/plan.ts";
 import { callerFor, CALLERS, checked, postsFor, textOf, transcript, type Post, type Stamp, type ViewPost } from "../../src/posts.ts";
 import { comparable } from "../../src/quote.ts";
+import { COORDINATOR, RESEARCHER, REVIEWER } from "../../src/workshop.ts";
+import { Crew, digest, handle, plain } from "./crew.ts";
 import { answerNote, write } from "./external.ts";
 
 export const CALLBOARD = "/eve/v1/callboard";
-const handle = (by: string) => by.toLowerCase().replace(/[^a-z0-9]+/g, "-");
-const digest = (data: unknown) => createHash("sha256").update(JSON.stringify(data)).digest("hex").slice(0, 32);
-const names = [...CALLERS, "Haggle Bells", "You"];
+const names = [COORDINATOR, RESEARCHER, REVIEWER, ...CALLERS, "Haggle Bells", "You"];
 const author = (id: string) => names.find(name => handle(name) === id);
 // Board resolves known @handles to actor IDs and leaves unknown ones as typed.
 const display = (text: string) => text.replace(/@\[board:client:([\w-]+)\]/g,
@@ -21,6 +20,7 @@ const display = (text: string) => text.replace(/@\[board:client:([\w-]+)\]/g,
 type Note = { jobId: string; id: string; text: string; replyTo?: string | undefined; strategy: "note" | "match" | "private" };
 
 export class Callboard {
+  readonly crew: Crew;
   readonly page: (request: Request) => Promise<Response>;
   private readonly team;
   private readonly channel: string;
@@ -31,9 +31,10 @@ export class Callboard {
   private generation = 0;
   failed = false;
 
-  constructor(data: string, live: boolean) {
+  constructor(data: string, live: boolean, offline = !live) {
     this.team = board({ backend: local({ dir: path.join(data, "callboard") }) });
-    this.channel = live ? "calls" : "practice";
+    this.channel = live ? "calls" : offline ? "practice" : "research";
+    this.crew = new Crew(this.team, this.channel);
     this.page = inspector({ board: this.team, basePath: CALLBOARD });
   }
 
@@ -57,7 +58,9 @@ export class Callboard {
       id: note.jobId + "-note-" + note.id, text: note.text,
       labels: { by: "You", about, strategy: note.strategy },
     });
-    if (note.strategy !== "note") this.update(haggle, true);
+    if (note.strategy !== "note" && message.labels["strategy"] === note.strategy) {
+      haggle.direct(message.id, note.strategy === "private");
+    }
     const mention = display(message.text).match(/^@(\w+)\b/)?.[1]?.toLowerCase();
     const recipient = CALLERS.slice(0, state.businesses.length).find(name => handle(name) === mention);
     const by = recipient ?? (parent && CALLERS.includes(parent.by) ? parent.by : "Haggle Bells");
@@ -88,7 +91,7 @@ export class Callboard {
     let text = strategy === "private" ? "I’ll keep rival prices out of the remaining callback scripts." :
       strategy === "match" ? "We’ll only ask for a match when another elf has verified a lower, comparable total." : "";
     if (!text) {
-      const response = plain(await answerNote(context).catch(() => "")).trim();
+      const response = this.channel === "practice" ? "" : plain(await answerNote(context).catch(() => "")).trim();
       text = response && response.length <= 420 && !amountsIn(response).length && !/\d|https?:|www\./i.test(response)
         ? response : "I’ve read your note. The call scripts are unchanged.";
     }
@@ -102,7 +105,7 @@ export class Callboard {
     const fresh = posts.filter(p => !this.done.has(p.id));
     const waiting = state.plans.some(p => p.state === "calling") ? [] :
       state.plans.filter(p => p.kind === "bargain" && p.state === "waiting");
-    const revision = digest([state.job.id, posts.map(p => p.id), waiting.map(p => p.id)]);
+    const revision = digest([state.job.id, posts.map(p => p.id), waiting.map(p => p.id), state.direction?.id]);
     if (!force && revision === this.revision && !fresh.length) return;
     this.revision = revision;
     const generation = ++this.generation;
@@ -115,7 +118,10 @@ export class Callboard {
         const root = await this.root(snapshot);
         await Promise.all(fresh.map(post => this.pin(snapshot, post, root)));
         if (generation !== this.generation) return;
-        if (waiting.length) await this.review(haggle, root, generation);
+        // The reviewer must also explain a round in which nobody could quote a full price.
+        if (waiting.length || (snapshot.records.length && !snapshot.plans.some(p => p.state === "calling" || p.state === "waiting"))) {
+          await this.review(haggle, root, generation);
+        }
         this.failed = false;
       } catch (error) {
         for (const post of fresh) this.done.delete(post.id);
@@ -128,6 +134,11 @@ export class Callboard {
     });
   }
 
+  /** Drain already scheduled reports before closing or moving a local desk. */
+  async flush() {
+    await this.queue;
+  }
+
   /** Resolve each peer's own durable report ID, never a price parsed from a comment. */
   private async review(haggle: Haggle, root: string, generation: number) {
     const state = haggle.state;
@@ -135,17 +146,15 @@ export class Callboard {
     for (const quote of haggle.current()) {
       const record = state.records.findLast(r => r.businessId === quote.businessId && r.reached && !r.slips.length &&
         state.plans.some(p => p.id === r.planId && p.state === "done"));
-      if (!record || !quote.proof || !comparable(quote)) continue;
+      if (!record || !quote.proof) continue;
       const id = await this.find(handle(callerFor(state, record.businessId)), record.planId);
       if (id) reports.set(record.businessId, id);
     }
 
-    const thread = await this.team.thread(root);
-    const direction = thread.replies.findLast(m => !m.deleted && m.author?.handle === "you" && ["private", "match"].includes(m.labels["strategy"] ?? ""));
-    const shared = direction?.labels["strategy"] === "private" ? [] :
-      [...reports].filter(([, id]) => thread.replies.some(m => m.id === id && !m.deleted)).map(([shop]) => shop);
+    const review = await this.crew.compare(haggle, reports, root);
+    const direction = state.direction;
     if (generation !== this.generation) return;
-    const peers = haggle.current().filter(q => shared.includes(q.businessId));
+    const peers = !direction?.privatePrices ? review.reviewed : [];
     const decisions = new Map<string, string>();
     for (const plan of state.plans.filter(p => p.kind === "bargain" && p.state === "waiting")) {
       const by = callerFor(state, plan.businessId);
@@ -159,7 +168,7 @@ export class Callboard {
       const key = digest([plan.id, [...reports], direction?.id, state.records.length, lead?.fromBusinessId]);
       const { task } = await sender.tasks.create(this.channel + "/reviews", {
         id: "review-" + key, text: "Check peer offers and missing items for " + plain(shop.name),
-        labels: { job: state.job.id, elf: by, step: "callback" },
+        labels: { job: state.job.id, elf: by, step: "callback" }, needs: [review.id],
       });
       if (task.task?.state === "completed") {
         if (lead && task.task.result === reports.get(lead.fromBusinessId)) decisions.set(shop.id, lead.fromBusinessId);
@@ -168,7 +177,7 @@ export class Callboard {
       const claim = await elf.tasks.claim(task.id, { lease: 30 });
       try {
         const { replies } = await elf.thread(root);
-        const best = findLeverage(own, peers.filter(q => replies.some(m => m.id === reports.get(q.businessId))));
+        const best = findLeverage(own, peers.filter(q => replies.some(m => !m.deleted && m.id === reports.get(q.businessId))));
         const source = best && reports.get(best.fromBusinessId);
         const gaps = own.problems.flatMap(p => p.ask ?? []);
         const text = [
@@ -206,16 +215,19 @@ export class Callboard {
 
   private async pin(state: State, post: Post, root: string): Promise<void> {
     const by = handle(post.by);
-    if (await this.find(by, post.id)) return;
+    const existing = await this.find(by, post.id);
     const labels = { by: post.by, about: post.about.slice(0, 200), ...(post.stamp ? { stamp: post.stamp } : {}) };
-    await this.team.as(by).reply(root, { id: post.id, text: plain(textOf(post, await this.words(state, post))), labels });
+    const id = existing ?? (await this.team.as(by).reply(root, { id: post.id, text: plain(textOf(post, await this.words(state, post))), labels })).id;
+    if (state.records.some(record => record.planId === post.id && record.kind === "quote")) {
+      await this.crew.report(post.id, id);
+    }
   }
 
   /** The caller's own account of the call, if the writer sticks to what was said. */
   private async words(state: State, post: Post): Promise<string | undefined> {
     const record = state.records.find((candidate) => candidate.planId === post.id);
 
-    if (!record?.reached || record.slips.length) {
+    if (this.channel === "practice" || process.env["HAGGLE_PRIVATE_TRANSCRIPTS"] === "yes" || !record?.reached || record.slips.length) {
       return undefined;
     }
 
@@ -240,6 +252,3 @@ export class Callboard {
     }
   }
 }
-
-/** Shops' words go up as words: no links, tags or formatting of theirs. */
-const plain = (text: string) => text.replace(/[<>`*_#[\]@|\\]/g, "").replace(/https?:\/\//gi, "");
