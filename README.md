@@ -39,6 +39,8 @@ Built with [eve](https://eve.dev) for the agent and Next.js for the screen. Node
 | `HAGGLE_MODEL_URL` | Optional: another OpenAI-compatible address for the chat model, such as a Sprites connector that adds the key itself. The shop finder uses it for search only when no key is set. |
 | `HAGGLE_SEARCH_MCP_URL` | Optional: MCP endpoint for the agent's web search connection, default `http://127.0.0.1:$PORT/api/mcp`. |
 
+The running copy lives on a private Fly.io Sprite. Its chat model is reached through a Sprites connector (Custom API, set as `HAGGLE_MODEL_URL`), which adds the key outside the Sprite. Web search calls ZeroRouter directly with `ZEROROUTER_API_KEY`.
+
 On a Sprite, run `./sprite-start.sh` as the service on port 8080. It clears an agent left over from a killed run first.
 
 Without that, open `HAGGLE_URL/eve/v1/board/owner?key=...` once with the key from `.data/owner.json`. Nobody else can see, chat or press anything. `npm run build:preview` writes a one-file practice page that runs with no server.
