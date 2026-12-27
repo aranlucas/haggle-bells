@@ -199,6 +199,7 @@ test("hanging up asks the call agent to stop once, and waits for the call to end
     origin: "https://calls.example", retryMs: 0, token: async () => "t",
     fetch: async (url, init) => {
       const path = new URL(String(url)).pathname;
+      if (path === "/v1/call-readiness") return Response.json({ ready: true, line: "+12065550199" });
       sent.push(`${init?.method} ${path}`);
       if (path === "/v1/calls") {
         return Response.json({ call_id: "abc" });
@@ -252,6 +253,7 @@ test("the call agent gets one guarded request and its log becomes a result", asy
   const caller = new DigitsCaller({
     origin: "https://calls.example", retryMs: 0, token: async () => "t",
     fetch: async (url, init) => {
+      if (String(url).endsWith("/call-readiness")) return Response.json({ ready: true, line: "+12065550199" });
       sent.push({ url: String(url), body: init?.body ? JSON.parse(String(init.body)) : undefined, auth: new Headers(init?.headers).get("authorization") });
       if (sent.length === 2) {
         return new Response("busy", { status: 503 });
@@ -388,6 +390,7 @@ test("a rejected or ambiguous create never triggers a second POST or loses rules
     const caller = new DigitsCaller({
       origin: "https://calls.example", token: async () => "fake",
       fetch: async (_, init) => {
+        if (init?.method === "GET") return Response.json({ ready: true, line: job.line });
         posts++;
         const body = JSON.parse(String(init?.body));
         assert.equal(body.idempotency_key, "haggle-bells-once");
@@ -445,5 +448,62 @@ test("hanging up, dropping a shop and losing the gateway respect the approved li
     await pending;
     assert.deepEqual(haggle.queued, []);
     assert.deepEqual(haggle.state.records.map(r => r.businessId), action === "drop" ? [suds.id, potato.id] : [suds.id]);
+  }
+});
+
+test("a 502 with a receipt reconnects once, then the crew waits out shutdown before the next shop", async () => {
+  const job = { ...practiceJob, line: "+12065550199", callback: "+12065550199" };
+  const keys: string[] = [];
+  let paused = 0;
+  const caller = new DigitsCaller({
+    origin: "https://calls.example", retryMs: 0, token: async () => "fake",
+    fetch: async (url, init) => {
+      if (String(url).endsWith("/call-readiness")) {
+        const key = new Headers(init?.headers).get("x-call-request-key");
+        if (key === keys[0]) return Response.json({ call_id: "first" });
+        if (keys.length && ++paused === 1) return Response.json({ ready: false });
+        return Response.json({ ready: true, line: job.line });
+      }
+      if (init?.method === "POST") {
+        keys.push(JSON.parse(String(init.body)).idempotency_key);
+        return keys.length === 1 ? new Response(null, { status: 502 }) : Response.json({ call_id: "second" });
+      }
+      const first = String(url).includes("/first/wait");
+      return Response.json({
+        completed: true, call_id: first ? "first" : "second", answered_at: "yesterday",
+        ended_by: first ? "shutdown" : "agent", status: first ? "stopped" : "voicemail",
+        transcripts: [{ user: "user", text: "$150" }], findings: [{ key: "total_price", value: "$150" }],
+      });
+    },
+  });
+  const h = new Haggle(Haggle.create(job, [suds, grinch]), caller);
+  await h.collect(round(h));
+  assert.equal(paused, 2);
+  assert.equal(new Set(keys).size, 2);
+  assert.equal(keys.length, 2);
+  assert.equal(h.state.quotes.length, 0);
+  assert.deepEqual(postsFor(h.state).map(p => p.headline), ["Gateway restarted", "Voicemail", "No complete quote yet"]);
+});
+
+test("missing receipt stops the round, and cancellation while waiting never sends a POST", async () => {
+  const job = { ...practiceJob, line: "+12065550199", callback: "+12065550199" };
+  for (const cancel of [true, false]) {
+    let posts = 0;
+    const h: Haggle = new Haggle(Haggle.create(job, [suds, grinch]), new DigitsCaller({
+      origin: "https://calls.example", retryMs: 0, token: async () => "fake",
+      fetch: async (_, init) => {
+        if (init?.method === "POST") {
+          posts++;
+          return new Response(null, { status: 502 });
+        }
+        if (cancel) h.hangUp(h.state.plans[0]!.id);
+        return Response.json({ ready: true, line: job.line });
+      },
+    }));
+    await h.collect(round(h));
+    assert.equal(posts, cancel ? 0 : 1);
+    assert.equal(h.state.plans[1]?.state, "waiting");
+    assert.equal(h.state.plans[0]?.failure, cancel ? "stopped" : "error");
+    if (!cancel) assert.match(h.state.plans[0]?.note ?? "", /502.*unconfirmed/);
   }
 });

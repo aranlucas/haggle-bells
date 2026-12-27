@@ -11,6 +11,7 @@ export interface View {
   title: string;
   jobId?: string;
   reviewing?: boolean;
+  callProgress?: string;
   boardError?: string;
   live: boolean;
   linked: boolean;
@@ -45,6 +46,7 @@ export function viewOf(haggle: Haggle, status: { live: boolean; linked: boolean 
     title: job.title,
     jobId: job.id,
     reviewing: haggle.reviewing,
+    ...(haggle.callProgress ? { callProgress: haggle.callProgress } : {}),
     queued: haggle.queued,
     ...status,
     callback: job.callback,

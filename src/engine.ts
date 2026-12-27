@@ -31,6 +31,7 @@ export class Haggle {
   readonly state: State;
   private readonly caller: Caller;
   reviewing = false;
+  callProgress: string | undefined;
   // In the agent, only peer reports read through Board can support a callback.
   // The standalone practice page has no backend.
   private shared: Map<string, string> | undefined;
@@ -135,7 +136,7 @@ export class Haggle {
         if (plan.state === "skipped") continue;
         await this.approve(plan.id, seen);
         // Do not start another call if we lost contact with the gateway or the owner stopped us.
-        if (plan.state === "failed" && plan.failure !== "no_answer" && plan.failure !== "no_price") break;
+        if (plan.state === "failed" && plan.failure !== "no_answer" && plan.failure !== "no_price" && plan.failure !== "shutdown" && plan.failure !== "voicemail") break;
       }
     } finally {
       this.queue = [];
@@ -178,7 +179,10 @@ export class Haggle {
       const result = await this.caller.call(plan, business, (line) => {
         record.lines.push(line);
         this.changed(this.state);
-      }, this.state.job, hangUp.signal);
+      }, this.state.job, hangUp.signal, message => {
+        this.callProgress = message;
+        this.changed(this.state);
+      });
 
       record.lines = result.lines;
       record.reached = result.reached;
@@ -189,6 +193,12 @@ export class Haggle {
         // Half a call is not a quote, so nothing said on it counts.
         plan.failure = "stopped";
         plan.note = HUNG_UP;
+      } else if (result.interruption || result.unconfirmed) {
+        plan.state = "failed";
+        plan.failure = result.unconfirmed ? "error" : result.interruption!;
+        plan.note = result.unconfirmed ? "DIGITS could not confirm hangup. Check call history before retrying." :
+          result.interruption === "shutdown" ? "DIGITS restarted during this call. A new call needs your approval." :
+          "Reached voicemail. No live quote.";
       } else if (!result.reached) {
         plan.failure = "no_answer";
         plan.note = "Nobody picked up.";
@@ -210,6 +220,7 @@ export class Haggle {
       plan.failure = hangUp.signal.aborted ? "stopped" : "error";
       plan.note = hangUp.signal.aborted ? HUNG_UP : error instanceof Error ? error.message : "The call failed.";
     } finally {
+      this.callProgress = undefined;
       this.hangUps.delete(planId);
     }
 

@@ -51,7 +51,21 @@ function postFor(state: State, plan: CallPlan, record: CallRecord): Post {
   };
 
   if (plan.state === "failed" || !record.reached) {
-    return { ...post, stamp: "none", headline: plan.failure === "no_price" ? "No firm price yet" : "No luck this time", points: plan.note ? [plan.note] : [] };
+    const headlines = {
+      no_price: "No firm price yet",
+      shutdown: "Gateway restarted",
+      voicemail: "Voicemail",
+      no_answer: "No answer",
+      stopped: "Stopped by owner",
+      error: "Call interrupted",
+    };
+    return {
+      ...post,
+      ...(plan.failure === "error" ? { about: post.about.replace(/^Called(?: back)? /, "Call attempt for ") } : {}),
+      stamp: "none",
+      headline: headlines[plan.failure ?? "error"],
+      points: plan.note ? [plan.note] : [],
+    };
   }
 
   if (record.slips.length) {
@@ -102,13 +116,15 @@ export function postsFor(state: State): Post[] {
   const named = (quote: Quote) => businesses.find((business) => business.id === quote.businessId)?.name ?? "a shop";
   const best = current.filter((quote) => comparable(quote)).sort((a, b) => a.total - b.total)[0];
   const picked = current.find((quote) => quote.businessId === choice);
+  const interrupted = plans.some(p => (p.failure === "shutdown" || p.failure === "error") &&
+    !plans.some(retry => retry.id === p.id + "-again" && retry.state === "done"));
   posts.push({
     // A retry finishes the calls once more, so it gets a fresh wrap-up.
     id: `${state.job.id}-wrap-${posts.length}`,
     by: HOST,
-    about: "All calls done",
-    headline: best ? `Best full price: ${dollars(best.total)}` : "Nobody gave a full price",
-    points: best ? [`That's ${named(best)}. Your turn to pick.`] : ["You can try again another day."],
+    about: interrupted ? "Round interrupted" : "All calls done",
+    headline: best ? `Best full price: ${dollars(best.total)}` : interrupted ? "No complete quote yet" : "Nobody gave a full price",
+    points: best ? [`That's ${named(best)}. Your turn to pick.`] : interrupted ? ["Check DIGITS history before approving a retry."] : ["You can try again another day."],
   });
 
   if (picked?.total !== undefined) {

@@ -5,6 +5,9 @@ import type { Business, Caller, CallPlan, CallResult, Job, Line } from "./types.
 interface CallLog {
   call_id: string;
   completed: boolean;
+  ended_by?: string;
+  status?: string;
+  cleanup?: string;
   answered_at: string | null;
   error?: { message?: string } | null;
   findings: { key: string; value: string }[];
@@ -21,6 +24,16 @@ export interface DigitsOptions {
   retryMs?: number;
   fetch?: typeof fetch;
 }
+
+class GatewayError extends Error {
+  readonly status: number;
+  constructor(status: number) {
+    super("The call agent answered " + status + ".");
+    this.status = status;
+  }
+}
+
+interface Readiness { ready?: boolean; line?: string; call_id?: string }
 
 /** Places the approved call through the owner's own call agent. */
 export class DigitsCaller implements Caller {
@@ -41,7 +54,27 @@ export class DigitsCaller implements Caller {
     return lines[0].phone_number;
   }
 
-  async call(plan: CallPlan, business: Business, onLine: (line: Line) => void, job: Pick<Job, "line" | "callback">, signal?: AbortSignal): Promise<CallResult> {
+  // An ambiguous POST is reconciled by reading its receipt. Never replay the POST.
+  private async ready(key: string, line: string, signal?: AbortSignal): Promise<Readiness> {
+    for (let attempt = 0; attempt < 31; attempt++) {
+      signal?.throwIfAborted();
+      let state: Readiness | undefined;
+      try {
+        state = await this.request<Readiness>("/v1/call-readiness", undefined, key);
+      } catch (error) {
+        if (error instanceof GatewayError && error.status < 500) throw error;
+      }
+      if (state?.call_id) return state;
+      if (state?.ready) {
+        if (state.line !== line) throw new Error("The DIGITS line changed. Plan the calls again.");
+        return state;
+      }
+      if (attempt < 30) await new Promise(resolve => setTimeout(resolve, this.options.retryMs ?? 2000));
+    }
+    throw new Error("DIGITS is still unavailable or busy. No new call was placed.");
+  }
+
+  async call(plan: CallPlan, business: Business, onLine: (line: Line) => void, job: Pick<Job, "line" | "callback">, signal?: AbortSignal, progress?: (message?: string) => void): Promise<CallResult> {
     // A practice job has the made-up callback number and no line, and must never reach a real shop.
     if (!job.line || job.callback === PRACTICE_CALLBACK) {
       throw new Error("This job was planned for practice. Plan it again for real calls.");
@@ -56,18 +89,32 @@ export class DigitsCaller implements Caller {
     // Keep the reviewed instructions intact even if an older gateway ignores unknown keys.
     const task = [plan.task, ...sections(fields)].join("\n\n");
 
-    // The plan's id is the duplicate guard: repeating this request can never dial twice.
+    // The same key links the approved plan to its gateway receipt.
+    const key = `haggle-bells-${plan.id}`;
+    progress?.("Waiting for DIGITS to be ready");
+    const receipt = await this.ready(key, job.line, signal);
+    if (receipt.call_id) throw new Error("DIGITS already has a call for this plan. Check call history before retrying.");
+    progress?.();
+    signal?.throwIfAborted();
     const created = await this.request<{ call_id: string }>("/v1/calls", {
       phone_number: business.phone,
       first_sentence: plan.opening,
       task,
       ...fields,
       max_ai_seconds: this.options.maxSeconds ?? 420,
-      idempotency_key: `haggle-bells-${plan.id}`,
+      idempotency_key: key,
       // The gateway refuses before dialling if the line changed since the job was planned.
       expected_line: job.line,
+    }, undefined, signal).catch(async (error: unknown) => {
+      if (error instanceof GatewayError && error.status < 500) throw error;
+      progress?.("Checking whether DIGITS placed the call");
+      const match = await this.ready(key, job.line!).catch(() => undefined);
+      if (match?.call_id) return { call_id: match.call_id };
+      const reason = error instanceof GatewayError ? "HTTP " + error.status : "connection lost";
+      throw new Error(`DIGITS ${reason}. Call unconfirmed. Check call history before retrying. The queue stopped.`);
     });
 
+    progress?.();
     // Hanging up asks the call agent to end the call. The log is still read to the end, so the
     // board shows what was said and only calls it over once the call agent says it is.
     const callPath = `/v1/calls/${encodeURIComponent(created.call_id)}`;
@@ -120,12 +167,15 @@ export class DigitsCaller implements Caller {
       if (log.completed) {
         signal?.removeEventListener("abort", stop);
 
-        if (log.error?.message && !log.answered_at) {
+        if (log.error?.message && !log.answered_at && log.ended_by !== "shutdown") {
           throw new Error(log.error.message);
         }
 
         return {
           callId: log.call_id,
+          ...(log.ended_by === "shutdown" ? { interruption: "shutdown" as const } :
+            log.status === "voicemail" ? { interruption: "voicemail" as const } : {}),
+          ...(log.cleanup === "unconfirmed" ? { unconfirmed: true } : {}),
           reached: log.answered_at !== null && lines.some((line) => line.speaker === "business"),
           findings: Object.fromEntries(log.findings.map((finding) => [finding.key, finding.value])),
           lines,
@@ -134,18 +184,23 @@ export class DigitsCaller implements Caller {
     }
   }
 
-  private async request<T>(path: string, body?: unknown): Promise<T> {
+  private async request<T>(path: string, body?: unknown, key?: string, beforeSend?: AbortSignal): Promise<T> {
+    const token = await this.options.token();
+    beforeSend?.throwIfAborted();
     const response = await (this.options.fetch ?? fetch)(`${this.options.origin}${path}`, {
+      signal: AbortSignal.timeout(key ? 4000 : 25000),
+      redirect: "error",
       method: body === undefined ? "GET" : "POST",
       headers: {
-        Authorization: `Bearer ${await this.options.token()}`,
+        ...(key ? { "x-call-request-key": key } : {}),
+        Authorization: `Bearer ${token}`,
         ...(body === undefined ? {} : { "Content-Type": "application/json" }),
       },
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
     });
 
     if (!response.ok) {
-      throw new Error(`The call agent answered ${response.status}.`);
+      throw new GatewayError(response.status);
     }
 
     return (await response.json()) as T;

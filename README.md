@@ -67,3 +67,7 @@ Choose **Keep rival prices private** when posting to remove rival offers from th
 Vercel Board stores the conversation in `calls` or `practice`. The elf with a qualifying lower price creates a task in the corresponding `reviews` subchannel. The other elf claims that task, reads the thread, marks the source report with an eyes reaction and replies with a plan. The completed task references the report ID. Before dialing, the engine checks the actual quote and the exact script the owner approved. **Open Vercel Board** shows the underlying threads and tasks.
 
 Use the running Next.js app for collaboration. The standalone HTML preview keeps notes only in the tab and has no Vercel Board backend or model.
+
+### Recovering from a gateway restart
+
+Deploy the DIGITS gateway with authenticated `GET /v1/call-readiness` before updating Haggle Bells. Each approved call waits for its registered line. If the gateway loses the response to a call request, Haggle Bells looks up the original request key and follows the recorded call. It never resends the dial request. Without a receipt or confirmed hangup, the round stops for review. Check DIGITS history before approving another attempt. A confirmed shutdown leaves the interrupted shop for manual retry and the next approved shop waits for readiness.

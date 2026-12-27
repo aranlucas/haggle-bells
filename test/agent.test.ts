@@ -83,6 +83,7 @@ const world = {
         this.dialled.push(JSON.parse(body) as Record<string, unknown>);
 
         return { call_id: "c1" };
+      case "/calls.example/v1/call-readiness": return { ready: true, line: LINE };
       case "/calls.example/v1/lines":
         assert.equal(bearer, "Bearer access-1");
 

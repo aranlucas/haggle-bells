@@ -72,10 +72,12 @@ export interface CallPlan extends CallFields {
   mayMention: Cents[];
   state: "waiting" | "calling" | "done" | "skipped" | "failed";
   note?: string;
-  failure?: "no_answer" | "no_price" | "stopped" | "error";
+  failure?: "shutdown" | "voicemail" | "no_answer" | "no_price" | "stopped" | "error";
 }
 
 export interface CallResult {
+  interruption?: "shutdown" | "voicemail";
+  unconfirmed?: boolean;
   callId: string;
   reached: boolean;
   findings: Record<string, string>;
@@ -84,5 +86,5 @@ export interface CallResult {
 
 export interface Caller {
   /** `signal` aborts when the owner hangs up. The caller ends the call and still returns or throws. */
-  call(plan: CallPlan, business: Business, onLine: (line: Line) => void, job: Job, signal?: AbortSignal): Promise<CallResult>;
+  call(plan: CallPlan, business: Business, onLine: (line: Line) => void, job: Job, signal?: AbortSignal, progress?: (message?: string) => void): Promise<CallResult>;
 }

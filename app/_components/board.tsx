@@ -48,7 +48,7 @@ function Source({ shop }: { readonly shop: View["phones"][string] }) {
   return shop.url ? <a href={shop.url} target="_blank" rel="noreferrer noopener">{shop.source}</a> : <>{shop.source}</>;
 }
 
-const STATES = { waiting: "waits for your OK", calling: "on the phone", done: "answered", failed: "no luck", skipped: "dropped" };
+const STATES = { waiting: "waits for your OK", calling: "on the phone", done: "answered", failed: "Call failed", skipped: "dropped" };
 
 /** Every shop it means to ask, before any call. Any of them can be dropped here. */
 function Shops({ view, act }: { readonly view: View; readonly act: Act }) {
@@ -68,6 +68,7 @@ function Shops({ view, act }: { readonly view: View; readonly act: Act }) {
       <ul className="shops">
         {first.map((plan, index) => {
           const shop = view.phones[plan.businessId];
+          const latest = view.plans.find(p => p.id === plan.id + "-again") ?? plan;
 
           const elf = CALLERS[index] ?? "Elf";
           const quote = view.quotes.find(q => q.businessId === plan.businessId);
@@ -80,14 +81,15 @@ function Shops({ view, act }: { readonly view: View; readonly act: Act }) {
                 {shop?.source ? <small>Number from <Source shop={shop} /></small> : null}
               </span>
               <em>{quote?.total !== undefined ? dollars(quote.total) + (quote.usable ? " all in" : " · check scope") :
-                view.queued?.includes(plan.id) ? "Queued" : plan.state === "done" ? "No quote" : STATES[plan.state]}</em>
+                view.queued?.includes(plan.id) ? "Queued" : (latest.state === "calling" && view.callProgress) || latest.note || (latest.state === "done" ? "No quote" : STATES[latest.state])}</em>
+              {view.retry.includes(plan.id) && !calling ? <Do quiet run={() => act("retry", { id: plan.id })}>Review retry</Do> : null}
               {plan.state === "waiting" ? <Do quiet run={() => act("skip", { id: plan.id })}>Drop</Do> : null}
             </li>
           );
         })}
       </ul>
       {calling ? <div className="dispatch">
-        <b>On the line with {view.names[calling.businessId]} · {view.queued?.length ?? 0} queued</b>
+        <b>{view.callProgress ?? "On the line"} · {view.names[calling.businessId]} · {view.queued?.length ?? 0} queued</b>
         <Do run={() => act("hangup", { id: calling.id })}>Hang up and stop</Do>
       </div> : waiting.length > 1 && view.linked ? <>
         <details>
@@ -138,7 +140,7 @@ function Next({ view, act }: { readonly view: View; readonly act: Act }) {
       </>
     );
   } else if (calling) {
-    title = `Talking to ${name(calling.businessId)}`;
+    title = view.callProgress ?? `Talking to ${name(calling.businessId)}`;
     body = (
       <>
         <p>{view.live ? "Answer each request on your call agent's Calls page. Silence means no. It can’t book or pay." : "This practice call uses made-up answers."}</p>
