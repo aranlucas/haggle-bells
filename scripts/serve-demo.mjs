@@ -1,10 +1,11 @@
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { gzipSync } from "node:zlib";
 
 // Serve only the rehearsal and a fixed link to the host's sign-in gate.
 // No owner credentials, requests, or query parameters are forwarded.
-export function demoServer(html, liveOrigin = "") {
+export function demoServer(html, liveOrigin = "", revision = "") {
+  if (revision && !/^[a-f0-9]{40}$/.test(revision)) throw new Error("Invalid release revision.");
   const login = liveOrigin ? new URL(liveOrigin) : undefined;
   if (login && (login.protocol !== "https:" || login.href !== login.origin + "/")) {
     throw new Error("Set a bare HTTPS origin for the private sign-in gate.");
@@ -29,6 +30,7 @@ export function demoServer(html, liveOrigin = "") {
     const body = gzip ? compressed : html;
     res.writeHead(200, {
       "Content-Type": "text/html; charset=utf-8",
+      ...(revision ? { "X-Haggle-Release": revision } : {}),
       "Content-Length": body.length,
       "Cache-Control": "no-cache",
       "Content-Security-Policy": "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; font-src data:; connect-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
@@ -45,5 +47,7 @@ export function demoServer(html, liveOrigin = "") {
 if (import.meta.main) {
   const html = readFileSync(new URL("index.html", import.meta.url));
   if (!html.includes("default-src 'none'") || !html.includes("Haggle Bells")) throw new Error("Build the practice page first.");
-  demoServer(html, process.env.HAGGLE_LIVE_ORIGIN).listen(Number(process.env.PORT || 8090), "0.0.0.0");
+  const marker = new URL(".deployed-commit", import.meta.url);
+  const revision = existsSync(marker) ? readFileSync(marker, "utf8").trim() : "";
+  demoServer(html, process.env.HAGGLE_LIVE_ORIGIN, revision).listen(Number(process.env.PORT || 8090), process.env.HOST || "0.0.0.0");
 }

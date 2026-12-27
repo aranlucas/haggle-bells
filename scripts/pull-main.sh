@@ -8,8 +8,8 @@ cd "$dir"
 exec 8>pull.lock
 flock -n 8 || exit 0
 export GIT_TERMINAL_PROMPT=0
-export GIT_SSH_COMMAND="ssh -F /dev/null -o BatchMode=yes -o IdentitiesOnly=yes -o ConnectTimeout=10 -o StrictHostKeyChecking=yes -o UserKnownHostsFile=$dir/github_hosts -i $dir/github_readonly"
-export HAGGLE_DEPLOY_REMOTE="git@github.com:$HAGGLE_REPOSITORY.git"
+export GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null
+export HAGGLE_DEPLOY_REMOTE="https://github.com/$HAGGLE_REPOSITORY.git"
 
 # A webhook can return before the build completes. Hold the Sprite awake
 # during the job only, and leave an unrelated owner's hold alone.

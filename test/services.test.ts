@@ -35,7 +35,13 @@ test("the Live switch navigates only to a fixed HTTPS sign-in gate, without forw
   for (const bad of ["", "http://desk.test", "https://desk.test/?token=example", "https://user@desk.test"]) {
     assert.throws(() => demoServer(html, bad));
   }
-  const base = await listen(t, demoServer(html, "https://desk.test"));
+  const revision = "ab".repeat(20);
+  assert.throws(() => demoServer(html, "https://desk.test", "not a commit"));
+  const base = await listen(t, demoServer(html, "https://desk.test", revision));
+  const root = await fetch(base);
+  assert.equal(root.headers.get("x-haggle-release"), revision);
+  assert.equal((await root.text()), html.toString());
+  assert.equal((await fetch(base + "/.deployed-commit")).status, 404);
   const response = await fetch(base + "/live", { redirect: "manual", headers: { Cookie: "practice=example" } });
   assert.equal(response.status, 303);
   assert.equal(response.headers.get("location"), "https://desk.test/");
