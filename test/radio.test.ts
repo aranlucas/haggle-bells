@@ -6,6 +6,18 @@ import { coordinate, SAMPLE, scopeFor, searchBrief } from "../src/intake.ts";
 import { PRACTICE_CALLBACK, practiceResearch, PracticeCaller } from "../src/practice.ts";
 import { emptyView, viewOf } from "../src/view.ts";
 
+test("the radio distinguishes oil choices from required details and drops answered questions", () => {
+  const status = (text: string) => requestStatus({ ...emptyView({ live: false, linked: false }),
+    work: { id: "oil", revision: "one", phase: "details", draft: coordinate({ text }) } });
+  const plain = status("Get an oil change.");
+  assert.ok("needed" in plain);
+  assert.deepEqual(plain.needed, ["town or ZIP"]);
+  assert.deepEqual(plain.optional, ["year, make and model", "oil preference", "whether to include a new oil filter"]);
+  const full = status("Full synthetic oil change with a new filter for a 2020 Forester.");
+  assert.ok("needed" in full && !("optional" in full));
+  assert.doesNotMatch(JSON.stringify([plain, full]), /brake|pads?|rotors?|drums?|axle/i);
+});
+
 test("the radio explains an uncertain rotor request and distinguishes web research from phone quotes", () => {
   const first = coordinate({ text: SAMPLE });
   const work = { id: "quote", revision: "one", phase: "details" as const, draft: first };

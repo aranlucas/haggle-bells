@@ -25,6 +25,22 @@ const other = readQuote(job, rival, {
   callId: "other", reached: true, findings: { ...yes, total_price: "$315" }, lines: [say("$315 all in.")],
 }, now);
 
+test("a required oil filter, grade or labor left out of the price keeps it out of the comparison", () => {
+  const work = { ...job, request: "oil change", title: "Oil change", extras: [], scope: [
+    { key: "filter", label: "a new oil filter" }, { key: "oil", label: "full synthetic oil" },
+    { key: "labor", label: "all labor" }, { key: "tax", label: "all fees and taxes" },
+  ] };
+  const price = (answer: string) => heard([say("The total is $75."), say(answer)],
+    { total_price: "$75", includes_filter: "yes", includes_oil: "yes" }, work);
+  for (const answer of ["The oil filter is extra.", "The filter costs extra.", "That doesn’t include a new oil filter.",
+    "Full synthetic oil is separate.", "Labor is not included."]) {
+    const quote = price(answer);
+    assert.equal(comparable(quote, now), false, answer);
+    assert.ok(quote.problems.some(p => p.code === "left_out"), answer);
+  }
+  assert.ok(comparable(price("All of that is included. The cabin air filter is extra."), now));
+});
+
 test("a note cannot turn a range, estimate, or caller's words into a firm quote", () => {
   for (const lines of [
     [say("It'll be around $250, maybe more.")],
@@ -107,19 +123,19 @@ test("a genuine all-in reply can describe the breakdown and explicitly rule out 
 });
 
 test("a disposal fee or tax amount cannot become the installed total on an incomplete call", () => {
-  const partial = say("That would be $360.99 plus tax.");
+  const partial = say("We can do the pads for $289.95 plus tax.");
   for (const lines of [
-    [partial, say("Our disposal fee is $7.")], [partial, say("It's $7.")],
-    [say("Tax is $7.")], [say("It's $7 for shop supplies.")], [say("$7 disposal fee.")],
-    [say("The total fee for disposal is $7.")], [ask("How much is the disposal fee?"), say("$7.")],
-    [ask("Is there a sales tax?"), say("$7.")],
+    [partial, say("Our disposal fee is $8.")], [partial, say("It's $8.")],
+    [say("Tax is $8.")], [say("It's $8 for shop supplies.")], [say("$8 disposal fee.")],
+    [say("The total fee for disposal is $8.")], [ask("How much is the disposal fee?"), say("$8.")],
+    [ask("Is there a sales tax?"), say("$8.")],
   ]) {
-    const fee = heard(lines, { total_price: "$7" });
+    const fee = heard(lines, { total_price: "$8" });
     assert.equal(fee.total, undefined, JSON.stringify(lines));
     assert.equal(findLeverage(other, [fee], now), undefined);
   }
-  const full = heard([partial, say("Our disposal fee is $7."), ask("What is the full total?"),
-    say("$401.45 with tax and fees.")], { total_price: "$401.45" });
+  const full = heard([partial, say("Our disposal fee is $8."), ask("What is the full total?"),
+    say("$326.72 with tax and fees.")], { total_price: "$326.72" });
   assert.equal(comparable(full, now), true);
 });
 

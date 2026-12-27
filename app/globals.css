@@ -512,8 +512,8 @@ button.pick { min-width: 5rem; border-width: 2px; }
   .intake .intro h2 { text-wrap: pretty; }
   .options { gap: .25rem .7rem; }
   .options label { min-height: 2.3rem; gap: .35rem; }
-  .options:has([name="rotors"]) { display: grid; grid-template-columns: 1fr 1fr; }
-  .options:has([name="rotors"]) label { font-size: .94rem; }
+  .options:has([name="rotors"], [name="oil"]) { display: grid; grid-template-columns: 1fr 1fr; }
+  .options:has([name="rotors"], [name="oil"]) label { font-size: .94rem; }
   .quick button { font-size: .83rem; gap: .14em; }
   .quick label { font-size: .96rem; }
   .quick input { text-overflow: ellipsis; }
@@ -570,8 +570,8 @@ button.pick { min-width: 5rem; border-width: 2px; }
   .sheet, .active .sheet { padding: 1.18rem 1rem; }
   .steps, .active .steps { padding-inline: 0; gap: .35rem; }
   .steps .patch { font-size: .76rem; }
-  .options:has([name="rotors"]) { grid-template-columns: auto auto; }
-  .options:has([name="rotors"]) label { font-size: .86rem; }
+  .options:has([name="rotors"], [name="oil"]) { grid-template-columns: auto auto; }
+  .options:has([name="rotors"], [name="oil"]) label { font-size: .86rem; }
   .quick button .icon, .breakroom > summary small { display: none; }
   .offer .elf { width: 2.15rem; }
   .offer .evidence { font-size: .96rem; }

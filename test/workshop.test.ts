@@ -228,6 +228,26 @@ test("a decimal estimate and exact readback clear the audit without becoming a p
   assert.equal(viewOf(h, status).records![0]?.readbackChecked, undefined);
 });
 
+test("a new oil request keeps its own shops, scope, totals and optional comparison through a callback", async () => {
+  const draft = coordinate({ text: "Seattle, full synthetic with a filter, quote tire rotation separately." },
+    coordinate({ text: "I need an oil change" }));
+  const work = { ...job, ...scopeFor(draft) };
+  const listings = practiceResearch(searchBrief(draft));
+  const h = new Haggle(Haggle.create(work, listings.shops), new PracticeCaller());
+  await h.collect(viewOf(h, status).plans);
+  const first = viewOf(h, status);
+  assert.equal(first.quotes[1]?.usable, false);
+  const callback = first.plans.find(p => p.leverage)!;
+  assert.equal(callback.leverage?.cents, 7500);
+  await h.approve(callback.id, callback);
+  const after = viewOf(h, status);
+  assert.equal(after.comparison?.best, "sample0");
+  assert.equal(after.quotes.find(q => q.businessId === "sample0")?.total, 7200);
+  assert.deepEqual(after.comparison?.scenarios.map(s => s.prompt), ["Add tire rotation"]);
+  assert.deepEqual(after.comparison?.scenarios[0]?.amounts.map(a => a.additional), [2200, 1400]);
+  assert.doesNotMatch(JSON.stringify([listings, after.plans, after.records]), /\b(?:brakes?|pads?|rotors?|drums?|axles?)\b/i);
+});
+
 test("a pet grooming rehearsal uses the owner's optional items for a different live comparison control", async () => {
   const dog = coordinate({ text: "I need a dog groomed in Portland, OR." });
   const draft = coordinate({ edit: { include: "shampoo, haircut", separate: "nail trim, ear cleaning" } }, dog);

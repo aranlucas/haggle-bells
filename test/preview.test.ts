@@ -10,7 +10,7 @@ import { SAMPLE } from "../src/intake.ts";
 
 const { JSDOM, VirtualConsole } = createRequire(import.meta.url)("jsdom");
 
-test("hosted Practice offers a fixed Live sign-in link without reading a session", async t => {
+test("hosted Practice offers Live sign-in and scopes an oil change without reading a session", async t => {
   const out = await mkdtemp(join(tmpdir(), "bells-hosted-"));
   t.after(() => rm(out, { recursive: true, force: true }));
   await promisify(execFile)(process.execPath, ["web/build.mjs", out, "--with-login"]);
@@ -28,6 +28,31 @@ test("hosted Practice offers a fixed Live sign-in link without reading a session
   assert.equal(doc.querySelector(".modes [aria-current]")?.textContent, "Practice");
   assert.equal(doc.querySelector(".modes a")?.getAttribute("href"), "/live");
   assert.equal(doc.querySelector("#my-quotes"), null);
+  const submit = async (selector: string) => {
+    await t.waitFor(() => assert.ok(doc.querySelector(selector)));
+    doc.querySelector<HTMLButtonElement>(selector)!.click();
+  };
+  const type = (selector: string, value: string) => {
+    const field = doc.querySelector<HTMLInputElement | HTMLTextAreaElement>(selector)!;
+    Object.getOwnPropertyDescriptor(Object.getPrototypeOf(field), "value")!.set!.call(field, value);
+    field.dispatchEvent(new window.Event("input", { bubbles: true }));
+  };
+  type("#need", "I need an oil change.");
+  await submit(".start button.primary");
+  await t.waitFor(() => assert.ok(doc.querySelector("#answer")));
+  assert.match(doc.querySelector(".sheet")!.textContent, /Which oil should shops quote/);
+  assert.equal(doc.querySelector("input[name=rotors], input[name=service]"), null);
+  type("#answer", "Seattle, 2020 Subaru Forester, full synthetic with a filter.");
+  await t.waitFor(() => assert.ok(doc.querySelector("input[name=oil][value=synthetic]:checked")));
+  assert.ok(doc.querySelector(".intake input[type=checkbox]:checked"));
+  await submit(".intake button.primary");
+  await t.waitFor(() => assert.equal(doc.querySelectorAll(".shop .script").length, 3));
+  assert.doesNotMatch(doc.querySelector(".sheet")!.textContent, /\b(?:brakes?|pads?|rotors?|drums?|axles?)\b/i);
+  for (const plan of doc.querySelectorAll(".shop .script")) {
+    assert.match(plan.textContent, /oil change for a 2020 Subaru Forester using full synthetic oil/);
+    assert.match(plan.textContent, /new oil filter/);
+    assert.match(plan.textContent, /all labor/);
+  }
   assert.deepEqual(requests, []);
 });
 

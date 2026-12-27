@@ -80,6 +80,12 @@ function published(page: Page, avoid: string[]) {
 }
 
 function serviceMatch(text: string, terms: string) {
+  if (/^oil change$/i.test(terms)) {
+    // "Oil leaks" and "change a tire" on one page do not establish this service.
+    if (/\b(?:no(?: longer)?|do(?:es)? not|don['’]t|doesn['’]t|cannot|stopped|discontinued)\s+(?:(?:do|offer|perform|provide|offering|doing|providing)\s+)?(?:engine |motor )?oil[- ]changes?\b/i.test(text)) return false;
+    if (/\boil[- ]changes?\s+(?:(?:are|is) )?(?:no longer|not (?:available|offered)|unavailable|discontinued)\b/i.test(text)) return false;
+    return /\b(?:oil[- ](?:(?:and|&) (?:oil )?filter[- ])?changes?|chang(?:e|es|ing) (?:your |the )?(?:engine |motor )?oil)\b/i.test(text);
+  }
   if (/brake/i.test(terms) && !/bike|bicycle/i.test(terms)) {
     if (/\b(?:(?:do(?:es)? not|don['’]t|no longer|cannot)\s+(?:do(?:es)?|offers?|performs?|repairs?|replaces?|works? on|services?|fix(?:es)?|handles?)|no)\s+(?:(?:auto|car|truck|rear|front|any)\s+)*brakes?\b/i.test(text)) return false;
     if (/\b(?:bicycle|bike|cycle shop|motorcycle|museum|scooter|e-bike|bikes)\b/i.test(text) && !/\b(?:auto|automotive|cars?|trucks?)\b/i.test(text)) return false;

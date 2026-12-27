@@ -9,7 +9,7 @@ const caller = (text: string): Line => ({ speaker: "agent", text });
 test("incomplete calls can show the shop’s pre-tax figure, fees, inspection and schedule verbatim", () => {
   const lines = [
     caller("I found a price of $280 elsewhere. Do you have time today?"),
-    shop("For rear pads, 360.99 plus tax."),
+    shop("Rear pads would be 289.95 plus tax."),
     shop("There’s also a $5 disposal fee."),
     shop("We have to inspect your rotors first. There's a $20 inspection fee."),
     shop("The earliest might be Friday. I can't guarantee it."),

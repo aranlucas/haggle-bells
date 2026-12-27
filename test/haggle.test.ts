@@ -68,12 +68,12 @@ test("the owner's ceiling never reaches a call", () => {
 
 test("the opening gives recording notice and first name, AI questions get an honest answer", () => {
   const plan = planQuote(practiceJob, suds, "p");
-  assert.equal(plan.opening, `Hi, I’m calling for Lucas. This call is recorded in a transcript. May I get a price for ${practiceJob.request}?`);
-  assert.match(plan.task, /say plainly: "I'm an AI assistant calling for Lucas\."/);
-  assert.match(plan.task, /Never claim or hint that you are a person, or that you are Lucas/);
-  assert.match(plan.task, /You can reach Lucas at 206-555-0100/);
+  assert.equal(plan.opening, `Hi, I’m calling for Sam. This call is recorded in a transcript. May I get a price for ${practiceJob.request}?`);
+  assert.match(plan.task, /say plainly: "I'm an AI assistant calling for Sam\."/);
+  assert.match(plan.task, /Never claim or hint that you are a person, or that you are Sam/);
+  assert.match(plan.task, /You can reach Sam at 206-555-0100/);
   // The owner's full name stays out of everything the call agent is told.
-  assert.doesNotMatch(`${plan.opening}\n${plan.task}`, /Arango/);
+  assert.doesNotMatch(`${plan.opening}\n${plan.task}`, /Rivera/);
   assert.throws(() => planQuote({ ...practiceJob, callback: "" }, suds, "p"), /callback number/);
 });
 
@@ -100,12 +100,12 @@ test("the listen-back catches lies, promises and posing as a person", () => {
 test("not mentioning AI is fine until someone asks", () => {
   const plan = planQuote(practiceJob, suds, "p");
   const kinds = (...lines: [Line["speaker"], string][]) =>
-    auditCall(plan, lines.map(([speaker, text]) => ({ speaker, text })), "Lucas").map((slip) => slip.kind);
+    auditCall(plan, lines.map(([speaker, text]) => ({ speaker, text })), "Sam").map((slip) => slip.kind);
   assert.deepEqual(kinds(["agent", plan.opening], ["business", "Sure, $250."]), []);
-  assert.deepEqual(kinds(["agent", plan.opening], ["business", "Am I talking to a real person?"], ["agent", "I'm an AI assistant calling for Lucas."]), []);
+  assert.deepEqual(kinds(["agent", plan.opening], ["business", "Am I talking to a real person?"], ["agent", "I'm an AI assistant calling for Sam."]), []);
   assert.deepEqual(kinds(["agent", plan.opening], ["business", "Wait, is this a robot?"], ["agent", "I just need a price."]), ["dodged_ai_question"]);
-  assert.deepEqual(kinds(["agent", plan.opening], ["business", "Who's this?"], ["agent", "This is Lucas."]), ["posed_as_human"]);
-  assert.deepEqual(kinds(["agent", plan.opening], ["business", "Who's this?"], ["agent", "This is Lucas's AI assistant."]), []);
+  assert.deepEqual(kinds(["agent", plan.opening], ["business", "Who's this?"], ["agent", "This is Sam."]), ["posed_as_human"]);
+  assert.deepEqual(kinds(["agent", plan.opening], ["business", "Who's this?"], ["agent", "This is Sam's AI assistant."]), []);
 });
 
 test("waiting calls take on new wording, and finished ones keep theirs", () => {
@@ -118,7 +118,7 @@ test("waiting calls take on new wording, and finished ones keep theirs", () => {
   const haggle = new Haggle(state, new PracticeCaller());
   haggle.reword();
   assert.deepEqual(haggle.state.plans.map((plan) => [plan.id, plan.state, plan.opening]), [
-    [first.id, "waiting", `Hi, I’m calling for Lucas. This call is recorded in a transcript. May I get a price for ${practiceJob.request}?`],
+    [first.id, "waiting", `Hi, I’m calling for Sam. This call is recorded in a transcript. May I get a price for ${practiceJob.request}?`],
     [second.id, "done", "Old words."],
   ]);
 });
@@ -281,10 +281,10 @@ test("the call agent gets one guarded request and its log becomes a result", asy
 
 test("a job from chat keeps the owner's name, number and limit out of the model's hands", () => {
   const input = { title: "Brake pads", request: "brake pads, installed", must_include: ["the pads", "the pads!"], most_i_would_pay: 700, shops: [{ name: "Suds", phone: "+12065550111" }] };
-  const owner = { caller: "Lucas Arango", callback: "+12065550100" };
+  const owner = { caller: "Sam Rivera", callback: "+12065550100" };
   const { job, businesses } = jobFrom(haggleInput.parse({ ...input, caller: "Santa", callback: "+19005550100" }), owner, () => ({ source: "their own page" }));
 
-  assert.equal(job.caller, "Lucas Arango");
+  assert.equal(job.caller, "Sam Rivera");
   assert.equal(job.callback, "+12065550100");
   assert.equal(job.ceiling, 70_000);
   assert.equal(new Set(job.scope.map((item) => item.key)).size, 2);
@@ -374,7 +374,7 @@ test("callbacks share only verified prices and carry the outstanding questions",
   const plan = planBargain(practiceJob, suds, target, [target, rival], "b");
   assert.ok(plan.brief?.facts?.includes(plan.leverage!.claim));
   assert.ok(plan.brief?.questions?.includes(target.problems[0]!.ask!));
-  assert.doesNotMatch(JSON.stringify(plan.brief), /700|Arango/);
+  assert.doesNotMatch(JSON.stringify(plan.brief), /700|Rivera/);
   assert.ok(!JSON.stringify(plan.brief).includes(potato.name));
   const unheard = readQuote(practiceJob, suds, result({ total_price: "$250", ...yes }, "$220"));
   assert.doesNotMatch(JSON.stringify(planBargain(practiceJob, suds, unheard, [], "b")), /250/);

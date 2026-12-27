@@ -24,8 +24,8 @@ const INCLUSIVE = /\b(?:all[- ]in|out[ -]the[ -]door|with|incl(?:uding|uded|udes
 const NEGATED = /\b(?:not|no longer|cannot|can['’]t|won['’]t|isn['’]t|wasn['’]t|wouldn['’]t|don['’]t|couldn['’]t)\b/i;
 const SEPARATE_QUESTION = /\b(?:separat(?:e|ely)|optional|extra|additional|add[- ]on|alone|on (?:its|their) own)\b/i;
 const RETRACTION = /\b(?:scratch that|I was wrong|not a firm (?:price|quote)|(?:can['’]t|cannot|won['’]t|no longer) honor|(?:price|quote|offer) is no longer (?:valid|available)|misquoted|my mistake)\b/i;
-const EXCLUDED = /\b(tax|fee|labor|installation|part|pad|rotor)(?:es|s)?\s+(?:(?:is|are|will be|would be)\s+)?(?:extra|(?:not|(?:is|are)n['’]t) included|excluded|separate)\b/gi;
-const EXCLUDES = /\b(?:(?:(?:does|do|did)(?:n['’]t| not)|won['’]t) (?:include|cover)|excludes?|(?:need|have) to add|doesn['’]t account for) (?:the |any |sales |shop )*(tax|fee|labor|installation|part|pad|rotor)(?:es|s)?\b/gi;
+const EXCLUDED = /\b(tax|fee|labor|installation|part|pad|rotor|(?:(?:air|fuel|cabin) )?filter|synthetic)(?:es|s)?(?: oil)?\s+(?:(?:is|are|will be|would be|costs?|will cost)\s+)?(?:extra|(?:not|(?:is|are)n['’]t) included|excluded|separate)\b/gi;
+const EXCLUDES = /\b(?:(?:(?:does|do|did)(?:n['’]t| not)|won['’]t) (?:include|cover)|excludes?|(?:need|have) to add|doesn['’]t account for) (?:a |the |any |sales |shop |new |oil |full )*(tax|fee|labor|installation|part|pad|rotor|(?:(?:air|fuel|cabin) )?filter|synthetic)(?:es|s)?\b/gi;
 const SENTENCES = /(?<=[.!?])\s+|[;\n]+/;
 
 // A second sentence can qualify an apparently firm amount without repeating the number.

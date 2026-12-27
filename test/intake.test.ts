@@ -1,10 +1,48 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { coordinate, FORESTER_SPECS, hasRearDiscs, missing, QUICK_ANSWER, SAMPLE, scopeFor, searchBrief } from "../src/intake.ts";
+import { coordinate, FORESTER_SPECS, hasRearDiscs, missing, oilQuestions, QUICK_ANSWER, SAMPLE, scopeFor, searchBrief } from "../src/intake.ts";
 import { planQuote } from "../src/plan.ts";
 import { practiceBusinesses, practiceJob } from "../src/practice.ts";
 
 const request = (text = SAMPLE) => coordinate({ text });
+
+test("a fresh oil change asks only relevant questions, with no default upgrade or public vehicle details", () => {
+  for (const text of ["I need an oil change", "Call around for an oil change near me.", "I need my oil changed."]) {
+    const start = request(text);
+    assert.equal(start.kind, "oil");
+    assert.equal(start.work, "oil change");
+    assert.deepEqual(missing(start), ["town or ZIP"]);
+    assert.deepEqual(oilQuestions(start), { vehicle: true, type: true, filter: true });
+    const minimal = coordinate({ text: "Tacoma" }, start);
+    assert.deepEqual(scopeFor(minimal).scope.map(s => s.key), ["work", "labor", "fees_tax"]);
+    const answer = coordinate({ text: "Tacoma, 2020 Subaru Forester, full synthetic with a new filter, quote tire rotation separately." }, start);
+    const form = coordinate({ edit: { area: "Tacoma", vehicle: "2020 Subaru Forester", oil: "synthetic", filter: true, separate: "tire rotation" } }, start);
+    assert.deepEqual(scopeFor(answer), scopeFor(form));
+    assert.deepEqual(searchBrief(answer), { terms: "oil change", area: "Tacoma", named: [] });
+    assert.deepEqual(scopeFor(answer).scope.map(s => s.label),
+      ["oil change for a 2020 Subaru Forester", "full synthetic oil", "a new oil filter", "all labor", "all fees and tax"]);
+    assert.deepEqual(scopeFor(answer).extras?.map(s => s.label), ["tire rotation"]);
+    const plan = planQuote({ ...practiceJob, ...scopeFor(answer) }, practiceBusinesses[0]!, "oil");
+    assert.match(plan.opening, /an oil change for a 2020 Subaru Forester using full synthetic oil/);
+    assert.doesNotMatch(JSON.stringify(plan), /brakes?|drums?|pads?|rotors?|axle/i);
+  }
+});
+
+test("an oil request keeps supplied details once and never treats them as shop names or towns", () => {
+  const full = request("I need a full synthetic oil change for a 2020 Subaru Forester with a new oil filter in Tacoma, WA.");
+  assert.deepEqual(oilQuestions(full), { vehicle: false, type: false, filter: false });
+  assert.deepEqual(searchBrief(full), { terms: "oil change", area: "Tacoma, WA", named: [] });
+  assert.equal(scopeFor(full).request, "full synthetic oil change for a 2020 Subaru Forester with a new oil filter");
+  assert.equal(scopeFor(request("Oil change for a 2020 Forester. I’m in Seattle.")).request, "Oil change for a 2020 Forester");
+  const blend = coordinate({ text: "Use synthetic blend, no filter." }, request("Oil change in Portland"));
+  assert.equal(blend.area, "Portland");
+  assert.equal(blend.oil, "blend");
+  assert.deepEqual(blend.named, []);
+  assert.equal(blend.filter, false);
+  assert.equal(coordinate({ text: "Full synthetic" }, request("Oil change")).area, "");
+  assert.throws(() => coordinate({ edit: { oil: "book it" } } as never, full));
+  assert.throws(() => coordinate({ edit: { vehicle: "Call me at 206-555-0199" } }, full));
+});
 
 test("ordinary words in, one useful question out, no invented town or axle", () => {
   const d = request("I need to check town for a quote on rear brake pad for a 2020 subaru forested.");
