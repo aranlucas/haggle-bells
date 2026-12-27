@@ -198,6 +198,35 @@ main.active { width: min(90%, 1200px); }
 }
 .patch::before, .portrait span:last-child::after { content: ""; position: absolute; inset: .18em; border-radius: .43em; border: 1.6px dashed currentColor; pointer-events: none; }
 .patch.live { background: var(--red); color: #fff; }
+.modes {
+  display: inline-flex;
+  flex: none;
+  align-items: stretch;
+  padding: .16rem;
+  border: 1.5px solid #9c7854;
+  border-radius: .88rem;
+  background: var(--cream);
+  box-shadow: 0 2px 4px #67311225, inset 0 2px 3px #67311215;
+}
+.modes > * {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: .28em;
+  padding: .45em .86em;
+  min-height: 2.35rem;
+  font-size: .98rem;
+  font-weight: 950;
+  line-height: 1.1;
+  border-radius: .63rem;
+  transform: none;
+  white-space: nowrap;
+}
+.modes :is(button, a) { border: 0; background: transparent; color: var(--fir); text-decoration: none; box-shadow: none; }
+.modes a:hover { background: #e0efd8; }
+.modes [aria-disabled] { color: var(--quiet); opacity: .75; cursor: wait; }
+.modes .icon { width: .96em; height: .96em; }
+.modes .patch { font-size: .98rem; }
 .sheet {
   position: relative;
   background: var(--paper);
@@ -245,7 +274,7 @@ main.active { width: min(90%, 1200px); }
 .basics { align-items: end; }
 .options { display: flex; gap: .25rem 1.5rem; flex-wrap: wrap; }
 .options label, .checkline { display: flex; align-items: center; gap: .45rem; font-weight: 680; min-height: 2.4rem; }
-.options legend { margin-bottom: .1rem; }
+.option-group legend { margin-bottom: .1rem; }
 .saved-area { align-self: center; }
 .quick { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: .25rem; }
 .quick input, .full { grid-column: 1/-1; }
@@ -412,6 +441,8 @@ button.pick { min-width: 5rem; border-width: 2px; }
   .pinboard ol { grid-template-columns: repeat(2,minmax(0,1fr)); }
 }
 @media (max-width: 860px) {
+  .steps:has(.modes) { flex-direction: column-reverse; gap: .65rem; padding-block: .7rem .9rem; }
+  .modes > * { min-height: 2.5rem; padding-inline: 1.1em; }
   .steps { padding-inline: 1%; }
   .steps li { gap: .3em; font-size: .92rem; }
   .patch { font-size: .97rem; }
@@ -480,7 +511,6 @@ button.pick { min-width: 5rem; border-width: 2px; }
   .intro p, .intake .guard { line-height: 1.28; }
   .intake .intro h2 { text-wrap: pretty; }
   .options { gap: .25rem .7rem; }
-  .options[name] { width: 100%; }
   .options label { min-height: 2.3rem; gap: .35rem; }
   .options:has([name="rotors"]) { display: grid; grid-template-columns: 1fr 1fr; }
   .options:has([name="rotors"]) label { font-size: .94rem; }

@@ -85,8 +85,8 @@ function rehearsal(onChange: (view: View) => void) {
   return { look, act };
 }
 
-export function Rehearsal({ access }: { access?: ReactNode }) {
+export function Rehearsal({ access, mode }: { access?: ReactNode; mode?: ReactNode }) {
   const [view, setView] = useState<View>();
   const [desk] = useState(() => rehearsal(setView));
-  return <Board view={view ?? desk.look()} act={desk.act} access={access} />;
+  return <Board view={view ?? desk.look()} act={desk.act} access={access} mode={mode} />;
 }

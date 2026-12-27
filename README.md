@@ -6,7 +6,7 @@
 
 Would you take a $279 brake job over a $315 one? Follow the missing $30, check what each shop included, then let the crew ask for a price match. Toggle **What if I need rotors?** to see why the choice changes.
 
-The public demo runs entirely in your browser with fictional shops, calls and prices. It needs no account or keys. Reloading clears the run. To watch real Vercel Board tasks move between agents using that same fictional job, run the local practice desk below.
+**Practice** runs in your browser with fictional shops, calls and prices. It needs no account or keys. Reloading clears the run. **Live** on the same Fly Sprite requires an authorized sign-in. Switching modes never copies a draft, shares quotes or approves a call. To watch real Vercel Board tasks move between agents using that same fictional job, run the local practice desk below.
 
 ![A ringing red rotary phone with brass bells and blank price tags on green velvet.](docs/images/cover.jpg)
 

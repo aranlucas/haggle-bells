@@ -31,14 +31,29 @@ export function Hero({ compact = false, children }: { compact?: boolean; childre
   </header>;
 }
 
-function Steps({ view, step }: { view: View; step: number }) {
+// Switching desks navigates to a fresh page. No approvals, drafts, or
+// action handlers travel between the live desk and the rehearsal.
+export function Modes({ practice, liveHref = "/", signIn, busy, webOnly }: {
+  practice: boolean; liveHref?: string; signIn?: () => void; busy?: boolean; webOnly?: boolean;
+}) {
+  return <div className="modes" role="group" aria-label="Desk mode">
+    {practice ? <span className="patch" aria-current="true">Practice</span> :
+      busy ? <span aria-disabled="true" title="Finish the current task before switching.">Practice</span> :
+        <a href="/?mode=practice">Practice</a>}
+    {!practice ? <span className="patch live" aria-current="true">{webOnly ? "Web only" : "Live"}</span> :
+      signIn ? <button type="button" aria-label="Sign in to Live" onClick={signIn}><Icon name="lock" /> Live</button> :
+        <a href={liveHref} aria-label="Open Live · sign-in required"><Icon name="lock" /> Live</a>}
+  </div>;
+}
+
+function Steps({ view, step, mode }: { view: View; step: number; mode?: ReactNode }) {
   return <div className="steps">
     <ol aria-label="Quote progress">
       {STEPS.map((label, index) => <li key={label} aria-current={step === index ? "step" : undefined} className={step > index ? "done" : ""}>
         <span>{step > index ? <Icon name="check" /> : index + 1}</span>{label}
       </li>)}
     </ol>
-    <b className={view.live ? "patch live" : "patch"}>{view.offline ? "Practice" : view.live ? "Live" : "Web only"}</b>
+    {mode ?? <b className={view.live ? "patch live" : "patch"}>{view.offline ? "Practice" : view.live ? "Live" : "Web only"}</b>}
   </div>;
 }
 
@@ -65,7 +80,7 @@ function Crew({ view, act }: Props) {
 }
 
 /** The agent and the disconnected rehearsal select exactly the same owner-facing controls. */
-export function Board({ view, act, children, trouble, access }: Props & { children?: ReactNode; trouble?: string; access?: ReactNode }) {
+export function Board({ view, act, children, trouble, access, mode }: Props & { children?: ReactNode; trouble?: string; access?: ReactNode; mode?: ReactNode }) {
   const [boardOpen, setBoardOpen] = useState(false);
   const [confirming, setConfirming] = useState(false);
   const work = view.work;
@@ -97,7 +112,7 @@ export function Board({ view, act, children, trouble, access }: Props & { childr
       }}><Icon name="reset" /> {confirming ? "Confirm reset" : "Reset"}</Do>}
     </Hero>
     <main className={active ? "active" : ""}>
-      <Steps view={view} step={step} />
+      <Steps view={view} step={step} mode={mode} />
       {trouble && <p role="alert" className="trouble">{trouble}</p>}
       {confirming && <div className="row notice">Reset clears the current desk and drops unapproved calls. <button className="link" onClick={() => setConfirming(false)}>Keep this job</button></div>}
       {view.boardError && <p role="alert" className="trouble">{view.boardError} {view.jobId && <Do variant="link" run={() => act("sync", {})}>Retry Board sync</Do>}</p>}

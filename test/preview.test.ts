@@ -10,6 +10,27 @@ import { SAMPLE } from "../src/intake.ts";
 
 const { JSDOM, VirtualConsole } = createRequire(import.meta.url)("jsdom");
 
+test("hosted Practice offers a fixed Live sign-in link without reading a session", async t => {
+  const out = await mkdtemp(join(tmpdir(), "bells-hosted-"));
+  t.after(() => rm(out, { recursive: true, force: true }));
+  await promisify(execFile)(process.execPath, ["web/build.mjs", out, "--with-login"]);
+  const html = await readFile(join(out, "index.html"), "utf8");
+  const requests: string[] = [];
+  const { window }: { window: Window & typeof globalThis } = new JSDOM(html, {
+    runScripts: "dangerously", url: "https://demo.test/?mode=live",
+    beforeParse(win: Window) {
+      Object.assign(win, { scrollTo() {}, structuredClone, fetch(url: string) { requests.push(url); throw new Error(); } });
+    },
+  });
+  t.after(() => window.close());
+  const doc = window.document;
+  await t.waitFor(() => assert.ok(doc.querySelector("#need")));
+  assert.equal(doc.querySelector(".modes [aria-current]")?.textContent, "Practice");
+  assert.equal(doc.querySelector(".modes a")?.getAttribute("href"), "/live");
+  assert.equal(doc.querySelector("#my-quotes"), null);
+  assert.deepEqual(requests, []);
+});
+
 // Exercise the actual file judges receive, including its bundled assets and approval controls.
 test("the one-file demo takes an uncertain driver from a blank request to a saved practice quote", async t => {
   const out = await mkdtemp(join(tmpdir(), "bells-preview-"));
@@ -64,6 +85,9 @@ test("the one-file demo takes an uncertain driver from a blank request to a save
   await shows(/2020 Subaru Forester/);
   assert.match(root.textContent, /rear discs/);
   assert.equal(button(/Run .*calls/), undefined);
+  assert.equal(doc.querySelector(".modes"), null, "the offline file has no login endpoint");
+  assert.equal(doc.querySelectorAll(".option-group > fieldset > legend + .options").length, 2,
+    "keep both legends outside the flex and grid rows so they stay above the radio choices on mobile");
 
   const reply = doc.querySelector<HTMLInputElement>("#answer")!;
   // Use the native setter so React receives an edit from outside its controlled input.

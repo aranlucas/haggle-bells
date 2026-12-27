@@ -3,7 +3,7 @@
 import dynamic from "next/dynamic";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { View } from "../../src/view.ts";
-import { Board, Hero } from "./board.tsx";
+import { Board, Hero, Modes } from "./board.tsx";
 import { Do, failure, Icon, type Act } from "./controls.tsx";
 
 const Chat = dynamic(() => import("./chat.tsx").then(mod => mod.Chat), { ssr: false });
@@ -15,7 +15,7 @@ type Session = { guest: true } | { view: View; canPair: boolean };
 function MyQuotes({ connected }: { connected: () => Promise<void> }) {
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
-  return <details className="account">
+  return <details className="account" id="my-quotes">
     <summary><Icon name="safe" /> My quotes <Icon name="down" /></summary>
     <form onSubmit={async e => {
       e.preventDefault();
@@ -59,8 +59,10 @@ function Connect() {
 }
 
 async function ask<T>(path: string, data?: unknown): Promise<T> {
-  const response = await fetch(`/eve/v1/board${path}`, data === undefined ? { cache: "no-store" } :
-    { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(data) });
+  const response = await fetch(`/eve/v1/board${path}`, {
+    cache: "no-store", redirect: "error",
+    ...(data === undefined ? {} : { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(data) }),
+  });
   const body = (await response.json()) as T & { error?: string };
   if (!response.ok) throw new Error(body.error ?? "That did not work.");
   return body;
@@ -69,6 +71,8 @@ async function ask<T>(path: string, data?: unknown): Promise<T> {
 /** Refreshes never submit a plan. Ignore late reads and older responses after a newer action. */
 export function Live() {
   const [view, setView] = useState<View>();
+  const [practice, setPractice] = useState(false);
+  const [acting, setActing] = useState(0);
   const [trouble, setTrouble] = useState("");
   const [radio, setRadio] = useState(false);
   const [guest, setGuest] = useState(false);
@@ -81,6 +85,7 @@ export function Live() {
       const session = await ask<Session>("/session");
       if (request !== generation.current) return;
       if ("guest" in session) {
+        actionId.current++;
         setGuest(true);
         setRadio(false);
         setView(undefined);
@@ -93,14 +98,25 @@ export function Live() {
       setCanPair(session.canPair);
       setView(old => JSON.stringify(old) === JSON.stringify(next) ? old : next);
       setTrouble("");
-    } catch (error) {
-      if (request === generation.current) setTrouble(failure(error));
+    } catch {
+      if (request === generation.current) {
+        actionId.current++;
+        setView(undefined);
+        setCanPair(false);
+        setRadio(false);
+        setTrouble("Couldn’t verify this session. Reconnect or sign in again to see your quotes.");
+      }
     }
   }, []);
 
   const busy = !!view?.reviewing || view?.work?.phase === "researching" || view?.plans.some(p => p.state === "calling");
   const delay = busy ? view?.offline ? 230 : 850 : 3300;
   useEffect(() => {
+    // Do not read the private session, even with an existing owner cookie.
+    if (new URLSearchParams(location.search).get("mode") === "practice") {
+      setPractice(true);
+      return;
+    }
     if (guest) return;
     let timer: ReturnType<typeof setTimeout>;
     let stopped = false;
@@ -118,6 +134,7 @@ export function Live() {
       location.assign((await ask<{ url: string }>("/do/signin", data)).url);
       return;
     }
+    setActing(count => count + 1);
     try {
       const next = await ask<View>(`/do/${action}`, data);
       if (current !== actionId.current) return;
@@ -125,17 +142,27 @@ export function Live() {
       setView(next);
       if (action === "reset") setRadio(false);
     } finally {
+      setActing(count => count - 1);
       void refresh();
     }
   };
 
-  if (guest) return <Rehearsal access={<MyQuotes connected={async () => {
+  if (practice) return <Rehearsal mode={<Modes practice />} />;
+  if (guest) return <Rehearsal mode={<Modes practice signIn={() => {
+    const panel = document.querySelector<HTMLDetailsElement>("#my-quotes");
+    if (panel) {
+      panel.open = true;
+      panel.querySelector("input")?.focus();
+    }
+  }} />} access={<MyQuotes connected={async () => {
     setGuest(false);
     setTrouble("");
     window.scrollTo(0, 0);
   }} />} />;
-  if (!view) return <><Hero /><main><p role="status" className={trouble ? "trouble" : "loading"}>{trouble || "Opening the workshop…"}</p></main></>;
-  return <Board view={view} act={act} trouble={trouble}>
+  if (!view) return <><Hero /><main><p role="status" className={trouble ? "trouble" : "loading"}>{trouble ?
+    <>{trouble} <a href="/">Sign in again</a> · <a href="/?mode=practice">Open Practice</a></> : "Opening the workshop…"}</p></main></>;
+  return <Board view={view} act={act} trouble={trouble}
+    mode={!view.offline ? <Modes practice={false} busy={!!busy || acting > 0} webOnly={!view.live} /> : undefined}>
     {view.radio && <details className="radio" open={radio} onToggle={e => setRadio(e.currentTarget.open)}>
       <summary>Workshop radio · Ask the agent <Icon name="down" /></summary>
       {radio && <Chat onChange={() => void refresh()} />}
