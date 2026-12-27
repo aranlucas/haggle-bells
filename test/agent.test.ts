@@ -435,3 +435,17 @@ test("Board carries a peer offer, owner replies and revised negotiation instruct
   });
   assert.equal(world.dialled.length, before + 2);
 });
+
+test("the full board accepts mixed-case profile names for both sign-in and posting", async () => {
+  const headers = { ...cookie(), origin: SELF, "x-inspect-token": "page", "x-board-profile": "BoardTest", "content-type": "application/json" };
+  const url = base + "/eve/v1/callboard/board";
+  const me = await fetch(url + "/me", { headers });
+  assert.equal(me.status, 200);
+  assert.equal((await me.json() as { handle: string }).handle, "boardtest");
+  const response = await fetch(url + "/messages", {
+    method: "POST", headers, body: JSON.stringify({ channel: "practice", text: "Testing the inspector" }),
+  });
+  const body = await response.text();
+  assert.equal(response.ok, true, body);
+  assert.match(body, /boardtest/);
+});
