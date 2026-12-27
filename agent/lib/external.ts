@@ -12,7 +12,7 @@ const chatKey = process.env["ZEROROUTER_API_KEY"];
 const zerorouter = createOpenAICompatible({
   name: "zerorouter",
   // On the Sprite this can point at a connector, which adds the key without the Sprite seeing it.
-  baseURL: gatewayUrl ?? "https://zerorouter.fly.dev/v1",
+  baseURL: gatewayUrl ?? "https://router.lucasarango.space/v1",
   ...(!gatewayUrl && chatKey ? { apiKey: chatKey } : {}),
   includeUsage: true,
 });

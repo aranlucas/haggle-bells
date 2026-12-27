@@ -33,7 +33,7 @@ export function searchRequest(env: Readonly<Record<string, string | undefined>> 
     throw new Error("ZEROROUTER_API_KEY is not set");
   }
 
-  const root = trimEnd(envValue(env, "ZEROROUTER_ROOT") || "https://zerorouter.fly.dev");
+  const root = trimEnd(envValue(env, "ZEROROUTER_ROOT") || "https://router.lucasarango.space");
 
   return { url: `${root}/v1/search`, headers: { authorization: `Bearer ${key}` } };
 }

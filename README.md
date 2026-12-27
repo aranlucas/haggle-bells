@@ -1,6 +1,10 @@
 # Haggle Bells
 
-A tacky personal agent that phones businesses for quotes, checks the fine print and bargains with the truth. Built for Fly.io Hack-mas, December 26, 2026 to January 1, 2027.
+Compare local quotes by phone. Haggle Bells finds shops, shows you the numbers and scripts, and calls only after you approve. Review the quoted totals and missing fees before choosing a shop. You handle booking and payment.
+
+Built for Fly.io Hack-mas, December 26, 2026 through January 1, 2027.
+
+![A ringing red rotary phone with brass bells and blank price tags on green velvet.](docs/images/cover.jpg)
 
 ## How it works
 
@@ -31,7 +35,7 @@ Built with [eve](https://eve.dev) for the agent and Next.js for the screen. Node
 | `HAGGLE_AREA` | Optional: the city to look for shops in, such as `Seattle, WA`. Without it, the agent asks once and remembers. |
 | `HAGGLE_DATA` | Where quotes, the sign-in and the owner key are kept. Default `.data`. |
 | `HAGGLE_PRIVATE_ADDRESS` | Set to `yes` where the host itself signs people in, such as a private Sprite. Then anyone it lets through is the owner, and no owner link is needed. The app keeps checking that strangers still get a sign-in page, and locks itself if they don't. |
-| `ZEROROUTER_API_KEY` | Key for the chat model, and for web search, which always calls ZeroRouter's `https://zerorouter.fly.dev/v1/search` directly. |
+| `ZEROROUTER_API_KEY` | Key for the chat model, and for web search, which always calls ZeroRouter's `https://router.lucasarango.space/v1/search` directly. |
 | `HAGGLE_MODEL_URL` | Optional: another OpenAI-compatible address for the chat model, such as a Sprites connector that adds the key itself. The shop finder uses it for search only when no key is set. |
 | `HAGGLE_SEARCH_MCP_URL` | Optional: MCP endpoint for the agent's web search connection, default `http://127.0.0.1:$PORT/api/mcp`. |
 
