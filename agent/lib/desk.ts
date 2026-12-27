@@ -7,7 +7,7 @@ import { jobFrom, type HaggleInput } from "../../src/job.ts";
 import { PRACTICE_CALLBACK, PracticeCaller, practiceResearch } from "../../src/practice.ts";
 import { PrivateFile, same, SignIn, type Grant } from "../../src/signin.ts";
 import type { Caller } from "../../src/types.ts";
-import { emptyView, viewOf, type View } from "../../src/view.ts";
+import { emptyView, requestSummary, viewOf, type View } from "../../src/view.ts";
 import { numbersIn, type Shop } from "../../src/shops.ts";
 import { directOrigin } from "../../mcp/search.ts";
 import { missing, publicTerms, safeArea, scopeFor, type Turn } from "../../src/intake.ts";
@@ -36,13 +36,16 @@ export const KNOCK_HEADER = "x-haggle-bells";
 /** How long one look at whether the address is still private counts for. */
 const PRIVATE_FOR_MS = 60_000;
 
-/** Holds the one haggle in progress. The board and the chat tools share it. */
+type SavedDesk = Saved & { history?: Saved[] };
+
+/** Holds the selected request and its history. The board and the chat tools share it. */
 export class Desk {
   readonly self = (process.env["HAGGLE_URL"] ?? "http://localhost:3000").replace(/\/$/, "");
   readonly signIn: SignIn | undefined;
   private readonly live: boolean;
   private readonly data = process.env["HAGGLE_DATA"] ?? ".data";
-  private readonly board: PrivateFile<Saved>;
+  private readonly board: PrivateFile<SavedDesk>;
+  private history: Saved[] = [];
   private readonly place: PrivateFile<{ near: string }>;
   private area = "";
   private work: Work | undefined;
@@ -74,7 +77,7 @@ export class Desk {
     const folder = mode ? path.join(this.data, mode) : this.data;
     this.place = new PrivateFile(path.join(this.data, mode ? mode + "-area.json" : "area.json"));
     this.keys = new PrivateFile<{ key: string }>(path.join(this.data, "owner.json"));
-    this.board = new PrivateFile<Saved>(path.join(this.data, mode ? mode + ".json" : "board.json"));
+    this.board = new PrivateFile<SavedDesk>(path.join(this.data, mode ? mode + ".json" : "board.json"));
     this.callboard = new Callboard(folder, this.live, this.offline);
 
     if (gateway === undefined) {
@@ -110,7 +113,8 @@ export class Desk {
 
     const named = (await desk.place.read())?.near ?? (desk.offline ? "" : process.env["HAGGLE_AREA"] ?? "");
     desk.area = safeArea(named) ? named : "";
-    const saved = await desk.board.read();
+    const { history = [], ...saved } = await desk.board.read() ?? {};
+    desk.history = history;
     desk.work = saved?.work;
     if (desk.work?.phase === "researching") {
       desk.work.phase = "details";
@@ -118,22 +122,27 @@ export class Desk {
       await desk.commit();
     }
 
-    if (saved?.job) {
+    desk.restore(saved);
+    return desk;
+  }
+
+  private restore(saved: Saved) {
+    this.work = saved.work;
+    this.haggle = undefined;
+    if (saved.job) {
       Haggle.resume(saved);
       const { work: _work, ...state } = saved;
-      desk.haggle = desk.run(state);
+      this.haggle = this.run(state);
 
       try {
-        desk.haggle.reword();
+        this.haggle.reword();
       } catch (error) {
         // The old wording still works, and the owner still has to approve it.
         console.error("Could not update the waiting calls:", error);
       }
 
-      desk.callboard.update(desk.haggle);
+      this.callboard.update(this.haggle);
     }
-
-    return desk;
   }
 
   isOwnerKey(key: string): boolean {
@@ -201,6 +210,10 @@ export class Desk {
     const radio = !this.offline && !!(process.env["HAGGLE_MODEL_URL"] || (process.env["ZEROROUTER_API_KEY"] && directOrigin()));
     return {
       ...view, area: this.area, offline: this.offline, radio, revision: this.version,
+      requests: [
+        ...(current || this.work ? [requestSummary(this.work, current?.state)] : []),
+        ...this.history.map(item => requestSummary(item.work, item.job ? item : undefined)),
+      ],
       plans: view.plans.map(p => ({ ...p, seal: this.seal(p.id) })),
       ...(this.work ? { work: this.work } : {}),
       posts: before === id ? posts ?? [] : [], boardUrl: CALLBOARD,
@@ -293,6 +306,18 @@ export class Desk {
     work.phase = "ready";
     this.haggle = this.run(state);
     this.callboard.update(this.haggle);
+  }
+
+  switchRequest(base: string, id: string) {
+    return this.change(base, async () => {
+      if (this.haggle?.reviewing) throw new DeskError("Wait for the crew to finish reviewing this request.");
+      const index = this.history.findIndex(item => (item.job?.id ?? item.work?.id) === id);
+      if (id && index < 0) throw new DeskError("This request is no longer available.");
+      const selected = id ? this.history.splice(index, 1)[0]! : {};
+      if (this.work || this.haggle) this.history.unshift(this.snapshot());
+      this.found.clear();
+      this.restore(selected);
+    });
   }
 
   reset(base: string, edit: boolean) {
@@ -408,7 +433,7 @@ export class Desk {
 
   private save() {
     this.version = randomUUID();
-    const copy = this.snapshot();
+    const copy = { ...this.snapshot(), history: [...this.history] };
     this.writing = this.writing.then(() => this.board.write(copy)).then(
       () => { this.storageFault = false; },
       () => { this.storageFault = true; },

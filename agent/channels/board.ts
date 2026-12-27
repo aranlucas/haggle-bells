@@ -70,6 +70,10 @@ const ACTIONS: Record<string, (at: Desk, body: unknown) => Promise<unknown>> = {
     const { base, input } = answerTurn.parse(body);
     return at.request(base, input, true);
   },
+  switch: (at, body) => {
+    const { base, id } = revision.extend({ id: z.string() }).parse(body);
+    return at.switchRequest(base, id);
+  },
   edit: (at, body) => at.reset(revision.parse(body).base, true),
   reset: (at, body) => at.reset(revision.parse(body).base, false),
   prepare: (at, body) => at.prepare(revision.parse(body).base),

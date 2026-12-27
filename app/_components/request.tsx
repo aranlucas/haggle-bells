@@ -3,8 +3,7 @@ import { coordinate, FORESTER_SPECS, hasRearDiscs, missing, oilQuestions, QUICK_
 import { Elf, failure, Icon, type Props } from "./controls.tsx";
 import type { Question } from "../../src/questions.ts";
 
-export function Request({ view, act }: Props) {
-  const [text, setText] = useState("");
+export function Request({ view, act, text, setText, autoFocus }: Props & { autoFocus: boolean; text: string; setText: (value: string) => void }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const field = useRef<HTMLTextAreaElement>(null);
@@ -23,7 +22,7 @@ export function Request({ view, act }: Props) {
   }}>
     <h2><label htmlFor="need">What should the elves price?</label></h2>
     <p>Describe the job. We’ll check the details and find shops {view.area ? <>near <b>{view.area}</b>. You can change the town.</> : "near you."}</p>
-    <textarea id="need" ref={field} placeholder="I need an oil change in Seattle…" value={text} maxLength={700} rows={3} disabled={busy}
+    <textarea id="need" autoFocus={autoFocus} ref={field} placeholder="I need an oil change in Seattle…" value={text} maxLength={700} rows={3} disabled={busy}
       onChange={e => { setText(e.target.value); setError(""); }} aria-describedby="safety" />
     {error && <p className="trouble" role="alert">{error}</p>}
     <div className="row actions">

@@ -1,6 +1,6 @@
 import { auditCall, type Slip } from "./audit.ts";
 import { firstName } from "./plan.ts";
-import type { Haggle } from "./engine.ts";
+import type { Haggle, State } from "./engine.ts";
 import type { ViewPost } from "./posts.ts";
 import { comparable } from "./quote.ts";
 import { compare, type Comparison, type Work } from "./workshop.ts";
@@ -8,11 +8,21 @@ import type { Business, CallPlan, Fee, Line, Quote } from "./types.ts";
 
 export interface ViewQuote { proof?: string; detail?: string; availability?: string; base?: number; heardAt: string; includes: { label: string; answer: Quote["includes"][string] }[]; asks: string[]; businessId: string; name: string; total?: number; first?: number; fees: Fee[]; extras: [string, string][]; problems: string[]; usable: boolean }
 
+export interface RequestSummary { id: string; title: string }
+
+export function requestSummary(work?: Work, state?: State): RequestSummary {
+  const draft = work?.draft;
+  const service = draft?.kind === "pads" ? "Brake pads" : draft?.kind === "oil" ? "Oil change" : draft?.work;
+  const title = state?.job.title || [service, draft?.vehicle].filter(Boolean).join(" · ") || "Request";
+  return { id: state?.job.id ?? work!.id, title: [title, draft?.area].filter(Boolean).join(" · ") };
+}
+
 /** Everything the screen shows, as plain data. The owner's price limit is deliberately not in it. */
 export interface View {
   title: string;
   jobId?: string;
   revision?: string;
+  requests?: RequestSummary[];
   work?: Work;
   area?: string;
   radio?: boolean;

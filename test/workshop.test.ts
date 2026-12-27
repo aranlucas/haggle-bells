@@ -263,3 +263,25 @@ test("a pet grooming rehearsal uses the owner's optional items for a different l
   assert.equal(view.comparison?.scenarios[0]?.amounts.length, 2);
   assert.ok(view.plans.some(p => p.leverage?.cents === 7500));
 });
+
+test("switching requests preserves drafts and quotes across restarts and invalidates approvals", async t => {
+  await isolated(t);
+  let desk = await Desk.open();
+  const first = await desk.request((await desk.view()).revision!, { text: SAMPLE }, false);
+  const ready = await desk.request(first.revision!, { text: uncertain }, true);
+  await desk.reviewed(ready.plans).collect(ready.plans);
+  const done = await settled(desk);
+  const blank = await desk.switchRequest(done.revision!, "");
+  assert.equal(blank.work, undefined);
+  assert.equal(blank.plans.length, 0);
+  const second = await desk.request(blank.revision!, { text: "Oil change in Tacoma" }, false);
+  assert.equal(second.requests?.length, 2);
+  await assert.rejects(desk.switchRequest(blank.revision!, done.jobId!));
+  desk = await Desk.open();
+  const restored = await desk.switchRequest((await desk.view()).revision!, done.jobId!);
+  assert.deepEqual(restored.quotes, done.quotes);
+  assert.throws(() => desk.reviewed(done.plans));
+  const draft = await desk.switchRequest((await settled(desk)).revision!, second.work!.id);
+  assert.deepEqual(draft.work, second.work);
+  assert.equal(draft.quotes.length, 0);
+});

@@ -49,6 +49,13 @@ test("hosted Practice offers Live sign-in and scopes an oil change without readi
   };
   assert.deepEqual(requests, []);
   type("#need", "I need an oil change. My budget is $138.");
+  await submit(".requests button");
+  await t.waitFor(() => assert.equal(doc.querySelector<HTMLTextAreaElement>("#need")?.value, ""));
+  const picker = doc.querySelector<HTMLSelectElement>("#requests")!;
+  assert.match(picker.options[1]!.text, /Draft · I need an oil change/);
+  picker.selectedIndex = 1;
+  picker.dispatchEvent(new window.Event("change", { bubbles: true }));
+  await t.waitFor(() => assert.match(doc.querySelector<HTMLTextAreaElement>("#need")!.value, /oil change/));
   await submit(".start button.primary");
   await t.waitFor(() => assert.ok(doc.querySelector("#answer")));
   assert.match(doc.querySelector(".sheet")!.textContent, /Which oil do you prefer for your engine/);
@@ -157,5 +164,12 @@ test("the one-file demo takes an uncertain driver from a blank request to a save
   await press(/^Pick Brake Dancers at \$305/);
   await shows(/You picked Brake Dancers/);
   assert.match(root.textContent, /Nothing was booked or purchased/);
+  await press(/^New request$/);
+  await t.waitFor(() => assert.equal(doc.querySelector<HTMLTextAreaElement>("#need")?.value, ""));
+  const picker = doc.querySelector<HTMLSelectElement>("#requests")!;
+  assert.equal(picker.options.length, 2);
+  picker.selectedIndex = 1;
+  picker.dispatchEvent(new window.Event("change", { bubbles: true }));
+  await shows(/You picked Brake Dancers/);
   assert.deepEqual(errors, []);
 });

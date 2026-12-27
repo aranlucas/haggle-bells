@@ -176,6 +176,25 @@ header {
 /* The blank form and compact workspace share a paper ticket and a cork strip. */
 main { width: min(81%, 1240px); margin: 0 auto; padding-bottom: 1.5rem; }
 main.active { width: min(90%, 1200px); }
+.requests {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: .8rem;
+  margin-top: 1rem;
+  padding: .6rem .85rem;
+  border-radius: .85rem;
+  background: var(--paper);
+  box-shadow: var(--raised);
+}
+.requests button { background: var(--fir); color: var(--cream); }
+.requests button:enabled:hover { color: var(--ink); }
+.requests select { text-overflow: ellipsis; }
+@media (max-width: 660px) {
+  .requests { grid-template-columns: 1fr auto; gap: .5rem; padding: .6rem; }
+  .requests select { grid-column: 1 / -1; grid-row: 2; }
+  .requests button { padding-inline: .6rem; }
+}
 .steps { display: flex; align-items: center; justify-content: center; gap: min(3.4vw, 3rem); padding: clamp(20px, 3.1svh, 34px) 5% clamp(18px, 2.5svh, 28px); }
 .steps ol { display: flex; align-items: center; width: 100%; padding: 0; }
 .steps li { display: flex; align-items: center; gap: .55em; font-size: 1.12rem; font-weight: 930; white-space: nowrap; }

@@ -25,7 +25,7 @@ Open the local address printed in that terminal. Each launch starts a fresh loop
 
 For the portable offline version, run `npm run build:preview` and open `dist-preview/index.html` directly in a browser. This one file includes its fonts, artwork and scripts. No server, Board service, network or phone client is needed. Its local notes disappear on refresh.
 
-Choose **Try the Subaru example**, then **Check my request**. Answer “Seattle, installed, I’m not sure if I need rotors.” Open a shop, check the script, and run the practice calls. Look at the $279 offer before picking a winner. Try the separately reviewed price match, then toggle **What if I need rotors?** to see how the decision changes. **Reset** returns to a blank practice desk.
+Choose **Try the Subaru example**, then **Check my request**. Answer “Seattle, installed, I’m not sure if I need rotors.” Open a shop, check the script, and run the practice calls. Look at the $279 offer before picking a winner. Try the separately reviewed price match, then toggle **What if I need rotors?** to see how the decision changes. **New request** opens a blank workflow. Use **My requests** to resume another request with its last submitted details, calls and quotes. Unsubmitted descriptions stay in the current tab. **Reset** clears only the selected request.
 
 ## How the crew works
 
