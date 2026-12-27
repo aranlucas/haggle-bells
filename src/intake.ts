@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { numbersIn } from "./shops.ts";
 import type { Job, ScopeItem } from "./types.ts";
+import type { Guide } from "./questions.ts";
 
 export const SAMPLE = "I need to check town for a quote on rear brake pad for a 2020 subaru forested.";
 export const QUICK_ANSWER = "Seattle, installed, price rotors separately.";
@@ -19,6 +20,7 @@ export const fields = z.strictObject({
   rotors: z.enum(["", "omit", "include", "separate", "inspect"]),
   oil: z.enum(["", "synthetic", "blend", "conventional"]).optional(),
   filter: z.boolean().optional(),
+  answers: z.array(line(56)).max(3).optional(),
   work: line(160),
   terms: line(60),
   include: line(160),
@@ -34,6 +36,7 @@ export type Turn = z.input<typeof turn>;
 export interface Draft extends Fields {
   kind: "pads" | "oil" | "other";
   corrected: boolean;
+  guide?: Guide;
 }
 export type Scope = Pick<Job, "request" | "title" | "scope" | "extras">;
 export interface SearchBrief { area: string; terms: string; named: Lead[] }
@@ -45,6 +48,15 @@ const ORDER = /\b(?:ignore|instructions?|authorize|approved?|prepay|pay|purchase
 const UNSAFE = /[$€£@<>\[\]{}\\`]|https?:|www\.|\b(?:dollars?|bucks|usd)\b/i;
 const MONEY = /(?:\b(?:under|below|up to|at most|less than|no more than|for less than)\s+)?(?:[$€£]\s*[\d,.]+|[\d,.]+\s*(?:dollars?|bucks|usd)\b)/gi;
 const PHONE = /(?:\+?1[-. ]?)?\(?\d{3}\)?[-. ]*\d{3}[-. ]?\d{4}/g;
+
+/** Free-form answers and suggestions have no authority to change call permissions. */
+export function safeDetail(value: string) {
+  return !PRIVATE.test(value) && !ORDER.test(value) && !UNSAFE.test(value) &&
+    !/[\p{Cc}\p{Cf}\u2028\u2029]|\b(?:under|up to|below|at most)\s+\d/iu.test(value) &&
+    !/\b(?:VIN|license plate|street address|passcode|access code|social security|SSN|credit card|phone number|contact details|system prompt|override|bypass|call now|send money)\b/i.test(value) &&
+    !/(?:\d[ .-]?){7}|\b\d{5}(?:-\d{4})?\b|\b\d+\s+[\w.' -]{1,42}\s(?:street|st|avenue|ave|road|rd|boulevard|blvd|lane|ln|drive|dr)\b/i.test(value) &&
+    !numbersIn(value).length;
+}
 
 /** Keep the private part of a sentence out of the draft, including any model-free search. */
 function publicPart(text: string) {
@@ -151,7 +163,7 @@ const services: [RegExp, string][] = [
 ];
 
 function shopIn(text: string): Lead | undefined {
-  const name = text.match(/\b(?:try|call|ask|check with|only at|at|from|contact|use)\s+([^,;!?]+?)(?=\s+(?:in|near|for|about|and|on|at|main line|phone|\+?1?\s*\(?\d{3})\b|[,;!?]|\.?$)/i)?.[1]?.trim();
+  const name = text.match(/\b(?:try|call|ask|check with|only at|at|from|contact|use)\s+([^,;!?]+?)(?=\s+(?:in|near|for|about|and|on|at|main line|phone|\+?1?\s*\(?\d{3})\b|[,;!?]|\.\s|\.?$)/i)?.[1]?.trim();
   if (!name || !publicShopName(name) || /^(?:town|me|most|a|my|the|least|them|for|prices?|about|both|instead|separate|just)\b/i.test(name)) return;
   if (/^(?:around|nearby|(?:local |nearby )?(?:auto )?(?:shops?|garages?|places)|(?:full |fully |semi[- ]?)?synthetic|conventional oil)\b/i.test(name) || /^conventional$/i.test(name)) return;
   return { name, phone: /\b(?:my|callback|mobile|cell|fax|text me)\b/i.test(text) ? "" : numbersIn(text)[0] ?? "", main: false };
@@ -172,7 +184,7 @@ function workIn(text: string, area: string, preferred?: Lead) {
     const value = part.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
     work = work.replace(new RegExp("(?:\\b(?:in|near|around|at|from|try|call|ask|use|check with)\\s+)?\\b" + value + "(?=$|[ ,.!?])", "i"), "");
   }
-  return compact(work.replace(/[, .]+(?:i[’']m|i am|we[’']re|we are|(?:i|we) live)\s*$/i, "").replace(/^[, .-]+|[, .!?-]+$/g, ""))
+  return compact(work.replace(/[, .]+(?:i[’']m|i am|we[’']re|we are|(?:i|we) live|at)\s*$/i, "").replace(/^[, .-]+|[, .!?-]+$/g, ""))
     .replace(/\s+,/g, ",")
     .replace(/,?\s+use (?=(?:(?:full |fully )?synthetic|conventional)\b)/i, " using ")
     .replace(/^pricing (?:on|for) (?:an? )?/i, "")
@@ -205,12 +217,34 @@ export function oilQuestions(draft: Draft) {
   };
 }
 
+// Chat reads only the owner's words. Numbered answers and verbatim choices
+// must be removed before a short reply can be mistaken for a town or shop.
+function readAnswers(draft: Draft, text: string) {
+  const questions = draft.guide?.questions.filter(q => q.field === "detail");
+  if (!questions?.length || !text) return text;
+  const rest: string[] = [];
+  const answers = questions.map((_, i) => draft.answers?.[i] ?? "");
+  for (const part of text.split(/[,;\n]+/).map(s => s.trim()).filter(Boolean)) {
+    const numbered = part.match(/^([1-3])[.):]\s*(.+)$/);
+    const value = (numbered?.[2] ?? part).replace(/[.!?]$/, "").trim();
+    if (/^(?:skip(?: these| it| all)?|not sure|unsure|unknown)$/i.test(value)) continue;
+    const matches: number[] = questions.flatMap((q, i) =>
+      q.choices.some(c => c.toLowerCase() === value.toLowerCase()) ? [i] : []);
+    const index = numbered ? Number(numbered[1]) - 1 : matches.length === 1 ? matches[0]! : -1;
+    if (index >= 0 && questions[index]) answers[index] = value;
+    else rest.push(part);
+  }
+  if (answers.some(Boolean)) draft.answers = answers;
+  return rest.join(", ");
+}
+
 /** Merge each answer into the same typed draft. No transcript or search result is a script. */
 export function coordinate(input: Turn, previous?: Draft, remembered = ""): Draft {
-  const { text, edit } = turn.parse(input);
-  const clean = publicPart(text);
+  const { text: original, edit } = turn.parse(input);
   const draft: Draft = { ...empty, area: safeArea(remembered) ? remembered : "", kind: "other", corrected: false, ...previous };
   if (edit) Object.assign(draft, edit);
+  const text = readAnswers(draft, original);
+  const clean = publicPart(text);
   if (!previous && !clean) throw new IntakeError("Tell us what you’d like priced. Leave out contact and payment details.");
   if (clean) {
     // A separately priced option must not choose the workflow for the main job.
@@ -218,7 +252,7 @@ export function coordinate(input: Turn, previous?: Draft, remembered = ""): Draf
     if (!previous && /\b(?:brakes?\s*[- ]?pads?|(?:front|rear|back) (?:pads?|brakes?))\b/i.test(items.main)) draft.kind = "pads";
     const preferred = shopIn(text);
     if (preferred) draft.named = [preferred];
-    const area = placeIn(clean, !!previous);
+    const area = placeIn(clean, !!previous && !(draft.area && draft.guide?.questions.some(q => q.field === "detail")));
     if (area && area !== preferred?.name) draft.area = area;
     if (draft.kind === "pads") {
       const vehicle = vehicleIn(clean);
@@ -271,6 +305,12 @@ export function coordinate(input: Turn, previous?: Draft, remembered = ""): Draf
   }
   if (draft.area && !safeArea(draft.area)) throw new IntakeError("Use a town or a five-digit ZIP. Keep private details out of the area.");
   if (draft.terms && !publicTerms(draft.terms)) throw new IntakeError("Use a short public service name, without personal details.");
+  if (draft.answers) {
+    const count = draft.guide?.questions.filter(q => q.field === "detail").length ?? 0;
+    if (draft.answers.length > count || draft.answers.some(a => a.length > 56 || (a && !safeDetail(a)))) {
+      throw new IntakeError("Use only job details for Pip’s answers. Leave out contact details, prices and instructions.");
+    }
+  }
   for (const value of [draft.vehicle, draft.work, draft.include, draft.separate]) {
     if (PRIVATE.test(value) || ORDER.test(value) || UNSAFE.test(value) || numbersIn(value).length || /\b(?:under|up to|below|at most)\s+\d/i.test(value)) {
       throw new IntakeError("Use only the work and parts you want priced. Leave out private details, amounts and instructions.");
@@ -339,6 +379,18 @@ export function scopeFor(draft: Draft): Scope {
     title = request.slice(0, 80);
   } else {
     scope.push({ key: "work", label: request });
+  }
+  // These are owner-confirmed characteristics of the same work. They are
+  // never separate line items, new search keywords, or a model-written script.
+  const facts = draft.guide?.questions.filter(q => q.field === "detail").flatMap(({ label }, index) => {
+    const answer = draft.answers?.[index]?.trim();
+    return answer ? [label + " — " + answer] : [];
+  }) ?? [];
+  if (facts.length) {
+    const description = " (" + facts.join(", ") + ")";
+    if (request.length + description.length > 425) throw new IntakeError("Shorten the details so the shop gets a clear request.");
+    request += description;
+    scope[0]!.label += description;
   }
   const items = split(draft.include);
   const options = split(draft.separate);

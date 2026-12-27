@@ -12,7 +12,14 @@ exec 9>"$root/.release.lock"
 flock -n 9 || { echo "Another release is in progress." >&2; exit 1; }
 publish=false
 login=""
+connector=""
 if [[ -f "$root/.publish-demo" ]]; then publish=true; fi
+practice_origin=""
+if [[ -s "$root/.publish-demo" ]]; then
+  practice_origin=$(<"$root/.publish-demo")
+  [[ $practice_origin =~ ^https://[a-z0-9-]+\.sprites\.app$ ]] ||
+    { echo "Invalid public Practice origin." >&2; exit 1; }
+fi
 
 # Read only the existing service definition. Its credentials and owner data
 # stay on the Sprite. An accidentally public URL must never gain owner access.
@@ -28,11 +35,17 @@ check_service() {
     { echo "Expected the existing private http service. Leaving it unchanged." >&2; return 1; }
   if [[ $publish == true ]]; then
     login=$(sprite-env services get http </dev/null | jq -er '.service.process.env.HAGGLE_URL | rtrimstr("/")')
-    sprite-env services get demo </dev/null | jq -e --arg root "$root" --arg login "$login" '
-      .service | .exposure == "public" and .desired_state == "running" and
+    # Practice may get just the same credential-free model connector. Never
+    # copy a token, gateway, data path or the Live service environment.
+    connector=$({ sprite-env services get http </dev/null; sprite-env services get demo </dev/null; } |
+      jq -ser --arg root "$root" --arg login "$login" '
+      .[0].service.process.env.HAGGLE_MODEL_URL as $model |
+      .[1].service | select(.exposure == "public" and .desired_state == "running" and
       .endpoint.port == 8090 and .process.cwd == ($root + "/current/dist-demo") and
       .process.shell == "exec node serve-demo.mjs" and
-      .process.env == {HAGGLE_LIVE_ORIGIN: $login}' >/dev/null ||
+      (.process.env == {HAGGLE_LIVE_ORIGIN: $login} or
+       .process.env == {HAGGLE_LIVE_ORIGIN: $login, HAGGLE_QUESTIONS_URL: $model})) |
+      .process.env.HAGGLE_QUESTIONS_URL // ""') ||
       { echo "Unexpected public practice service. Leaving both services unchanged." >&2; return 1; }
   fi
 }
@@ -71,11 +84,16 @@ healthy() {
 }
 
 demo_healthy() {
-  local origin=$1 expected=$2 html=$3
+  local origin=$1 expected=$2 html=$3 policy=none questions=404
+  if [[ -n "$connector" && -s "$(dirname "$html")/pip.mjs" ]]; then
+    policy=self
+    questions=405
+  fi
   curl -fs --max-time 5 -D "$scratch/demo.headers" -o "$scratch/page.html" "$origin/" || return 1
   cmp -s "$scratch/page.html" "$html" || return 1
   grep -Eiq "^x-haggle-release: ${expected}[[:space:]]*$" "$scratch/demo.headers" || return 1
-  grep -Eiq "^content-security-policy: .*connect-src 'none'" "$scratch/demo.headers" || return 1
+  grep -Eiq "^content-security-policy: .*connect-src '$policy'" "$scratch/demo.headers" || return 1
+  [[ $(curl -s --max-time 5 -o /dev/null -w '%{http_code}' "$origin/questions") == "$questions" ]] || return 1
   [[ $(curl -s --max-time 5 -o /dev/null -w '%{http_code} %{redirect_url}' "$origin/live") == "303 $login/" ]] || return 1
   [[ $(curl -s --max-time 5 -o /dev/null -w '%{http_code}' "$origin/eve/v1/board/session") == 404 ]] || return 1
   [[ $(curl -s --max-time 5 -o /dev/null -w '%{http_code}' -X POST "$origin/") == 405 ]]
@@ -177,7 +195,7 @@ if [[ $mode == pull || $publish == true ]]; then
   "${clean[@]}" npm run build:demo >>"$scratch/practice.log" 2>&1 ||
     { echo "Hosted practice build failed." >&2; exit 1; }
 fi
-"${clean[@]}" npm run build >"$scratch/build.log" 2>&1 ||
+"${clean[@]}" NEXT_PUBLIC_HAGGLE_PRACTICE_ORIGIN="$practice_origin" npm run build >"$scratch/build.log" 2>&1 ||
   { echo "Release build failed." >&2; tail -n 20 "$scratch/build.log" >&2; exit 1; }
 setsid "${clean[@]}" "HAGGLE_RELEASE=$sha" HAGGLE_PRACTICE=yes "HAGGLE_DATA=$scratch/practice" \
   "HAGGLE_URL=http://127.0.0.1:$port" "PORT=$port" node_modules/.bin/next start -H 127.0.0.1 -p "$port" \
@@ -186,11 +204,11 @@ preview=$!
 wait_ready healthy "http://127.0.0.1:$port" "$sha"
 stop_preview
 if [[ $publish == true ]]; then
-  # Only this prebuilt document, its fixed server and a public revision
-  # marker go in the demo directory. No live variables or data are copied.
+  # The optional model connector is passed at runtime only.
   [[ -s dist-demo/index.html && ! -L dist-demo && ! -L dist-demo/index.html ]]
+  [[ -z "$connector" || ( -s dist-demo/pip.mjs && ! -L dist-demo/pip.mjs ) ]]
   install -m 600 scripts/serve-demo.mjs .deployed-commit dist-demo/
-  setsid "${clean[@]}" HAGGLE_LIVE_ORIGIN="$login" HOST=127.0.0.1 PORT="$port" \
+  setsid "${clean[@]}" HAGGLE_LIVE_ORIGIN="$login" HAGGLE_QUESTIONS_URL="$connector" HOST=127.0.0.1 PORT="$port" \
     node dist-demo/serve-demo.mjs >"$scratch/demo.log" 2>&1 9>&- &
   preview=$!
   wait_ready demo_healthy "http://127.0.0.1:$port" "$sha" "$candidate/dist-demo/index.html"

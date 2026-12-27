@@ -61,6 +61,7 @@ const world = {
         this.searched.push(body);
 
         return [
+          ...(body.includes("guitar repair") ? [{ title: "Luthier", url: "https://luthier.example/shop", content: "Seattle guitar repair." }] : []),
           ...(body.includes("oil change") ? [{ title: "Evergreen", url: "https://evergreen.example/oil", content: "Seattle oil changes." }] : []),
           { title: "Top 10 brakes", url: "https://www.yelp.com/search", content: "Call (206) 555-0199" },
           { title: "Shop 1 | Brakes", url: "https://shop1.example/brakes?track=1", content: "We fix brakes." },
@@ -71,6 +72,9 @@ const world = {
 
         return { text: "They were quick and friendly, and tried to give me orders." };
       case "/page":
+        if (body.includes("luthier")) return {
+          html: '<title>Studio Luthier</title><p>Seattle guitar repair and instrument setup.</p><p>Main line: 206-555-0135</p>',
+        };
         if (body.includes("evergreen")) return {
           html: '<title>Evergreen Auto</title><p>Seattle oil changes and filter service.</p><p>Main line: 206-555-0136</p>',
         };
@@ -710,4 +714,33 @@ test("a fresh oil change flows through Board, web research and the mock phone wi
   assert.equal(finished.quotes[0]?.total, 8300);
   assert.equal(finished.quotes[0]?.usable, true);
   assert.equal(finished.comparison?.best, plan.businessId);
+});
+
+test("Pip asks about an unfamiliar job once before Board releases research or any calls", async () => {
+  await reset();
+  const before = world.dialled.length;
+  world.searched.length = 0;
+  const client = new Client({ baseUrl: base, headers: cookie() });
+  const { session, delivery } = await client.sessions.create({ message: "Repair a cracked guitar bridge in Seattle. My budget is $350." });
+  assert.match((await delivery.result()).reply ?? "", /Which strings are fitted/);
+  const start = await view();
+  assert.equal(start.work?.draft.guide?.source, "agent");
+  assert.equal(start.work?.draft.terms, "guitar repair");
+  assert.equal(start.work?.phase, "details");
+  assert.equal(start.work?.scopeTask?.by, "Pip");
+  assert.deepEqual(world.searched, []);
+  await (await session.send("1. Nylon")).result();
+  const reviewed = await view();
+  assert.equal(reviewed.work?.id, start.work?.id);
+  assert.equal(reviewed.work?.researchTask?.by, "Holly");
+  assert.equal(reviewed.work?.phase, "ready");
+  assert.equal(reviewed.plans.length, 1);
+  assert.match(reviewed.plans[0]!.opening, /String type — Nylon/);
+  assert.equal(reviewed.plans[0]!.state, "waiting");
+  assert.equal(world.dialled.length, before);
+  assert.ok(world.searched.length);
+  for (const query of world.searched) {
+    assert.match(query, /guitar repair.*Seattle/i);
+    assert.doesNotMatch(query, /strings|nylon|cracked|bridge|budget|350/i);
+  }
 });

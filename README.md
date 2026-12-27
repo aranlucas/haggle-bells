@@ -6,7 +6,9 @@
 
 Would you take a $279 brake job over a $315 one? Follow the missing $30, check what each shop included, then let the crew ask for a price match. Toggle **What if I need rotors?** to see why the choice changes.
 
-**Practice** runs in your browser with fictional shops, calls and prices. It needs no account or keys. Reloading clears the run. **Live** on the same Fly Sprite requires an authorized sign-in. Switching modes never copies a draft, shares quotes or approves a call. To watch real Vercel Board tasks move between agents using that same fictional job, run the local practice desk below.
+**Practice** needs no account. Try “Repair a cracked bridge on my acoustic guitar in Tacoma.” When you choose **Check my request**, Pip sends the job description and available form fields to a model on the Sprite’s connector. Use fictional details and leave out private information. Your answers, fictional shops, calls and quotes stay in the tab. Reloading clears the run.
+
+**Live** on the same Fly Sprite requires an authorized sign-in. Switching modes never copies a draft, shares quotes or approves a call. To watch real Vercel Board tasks move between agents using a fictional job, run the local practice desk below.
 
 ![A ringing red rotary phone with brass bells and blank price tags on green velvet.](docs/images/cover.jpg)
 
@@ -27,7 +29,8 @@ Choose **Try the Subaru example**, then **Check my request**. Answer “Seattle,
 
 ## How the crew works
 
-- **Pip** turns the request, quick reply and edits into one versioned scope. A typed coordinator works with or without a model. For the [US 2020 Forester](https://www.subaru.com/services/vehicles/pdf/trimComparison/2020/FOR#page=4), rear brakes use discs. “I'm not sure” asks about inspection, its cost and a separate installed price for both rotors if needed. It makes no diagnosis. Other vehicles require the shop to confirm fit. An [oil change](docs/demo.md#try-a-different-job) gets vehicle, oil and filter questions. Other jobs use editable work, inclusions and extras. Only the service, town or ZIP and any requested shop names go into a public search.
+- **Pip** uses the Vercel AI SDK to suggest a trade and up to three questions when you start a job. An [oil change](docs/demo.md#try-a-different-job) might need oil type and filter preference. A guitar repair might need string type. A complete request can go straight to review. Pick an answer, write your own or skip an optional one. Confirmed details follow every shop and callback. The offline builds and model outages use the editable form with built-in prompts.
+- **The desk** validates the answers and keeps required choices explicit. For the [US 2020 Forester](https://www.subaru.com/services/vehicles/pdf/trimComparison/2020/FOR#page=4), rear brakes use discs. “I'm not sure” asks about inspection, its cost and a separate installed price for both rotors if needed. Other vehicles require the shop to confirm fit.
 - **Holly** claims the research task after the scope report. ZeroRouter searches use a service, area and any requested public business names. The site reader checks service, locality, a published local number, ambiguity and duplicate listings. A ZIP search can miss shops just across the boundary. Review the links, switch to a town or add an owner-confirmed main line. A listing proves neither a price nor availability.
 - **Tinsel, Nutmeg and Figgy** each handle a shop. The server checks the owner's reviewed number, scope, script and permissions. It saves the call and verifies the handoff before dialing. Starts are serial. You can drop a waiting shop or stop a round.
 - **Clove** reviews the callers’ reports and the underlying evidence. A recent price for the full job can back a match. Missing work, conditional estimates and unsupported fees stay visible for clarification. Optional prices never count as common totals. The what-if control uses only explicit additional prices and labels the sums as calculations.

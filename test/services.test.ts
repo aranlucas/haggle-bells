@@ -5,6 +5,7 @@ import type { Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { test, type TestContext } from "node:test";
 import { demoServer } from "../scripts/serve-demo.mjs";
+import { questionsFor } from "../scripts/practice-questions.ts";
 import { hookServer, latestOnly } from "../scripts/deploy-hook.mjs";
 
 async function listen(t: TestContext, server: Server) {
@@ -52,6 +53,55 @@ test("the Live switch navigates only to a fixed HTTPS sign-in gate, without forw
   assert.equal((await fetch(base + "/live", { method: "POST", redirect: "manual" })).status, 405);
   assert.equal((await fetch(base + "/eve/v1/board/session")).status, 404);
   assert.equal((await fetch(base + "/?mode=live")).status, 200);
+});
+
+test("Practice accepts just bounded question briefs and never forwards request headers or private state", async t => {
+  const html = Buffer.from('<div id="root" data-login></div>');
+  const seen: unknown[] = [];
+  const questions = questionsFor(async info => {
+    seen.push(info);
+    if (info.job === "server failure") throw new Error("sensitive upstream data");
+    if (info.job === "bad response") return { service: "email me", questions: [] };
+    return {
+      service: "tailor",
+      questions: [{ field: "detail", label: "Fabric", prompt: "What material is the suit?", choices: ["Silk", "Velvet"] }],
+    };
+  });
+  const base = await listen(t, demoServer(html, "https://desk.test", "", questions));
+  const url = base + "/questions";
+  const headers = { "X-Haggle-Practice": "1", "Content-Type": "application/json", Cookie: "haggle_owner=mock" };
+  const body = JSON.stringify({ job: "Hem a suit", controls: [] });
+  const send = (body: string) => fetch(url, { method: "POST", headers, body });
+  assert.match((await fetch(base)).headers.get("content-security-policy")!, /connect-src 'self'/);
+  assert.equal((await fetch(url)).status, 405);
+  assert.equal((await fetch(url + "?id=x", { method: "POST", headers, body })).status, 404);
+  assert.equal((await fetch(url, { method: "POST", body })).status, 403);
+  assert.equal((await fetch(url, { method: "POST", headers: { ...headers, "Content-Type": "text/plain" }, body })).status, 415);
+  assert.equal((await fetch(url, { method: "POST", headers: { ...headers, "Sec-Fetch-Site": "cross-site" }, body })).status, 403);
+  assert.equal((await send("x".repeat(2049))).status, 413);
+  assert.equal((await send("{")).status, 400);
+  for (const extra of [{ model: "custom" }, { tools: [] }, { area: "Tacoma" }, { job: "call me now" }]) {
+    assert.equal((await send(JSON.stringify({ ...JSON.parse(body), ...extra }))).status, 400);
+  }
+  for (const path of ["/pip.mjs", "/.data", "/eve/v1/board", "/questions/"]) {
+    assert.equal((await fetch(base + path)).status, 404);
+  }
+  assert.deepEqual(seen, []);
+  const response = await send(body);
+  assert.equal(response.status, 200);
+  assert.equal(response.headers.get("cache-control"), "no-store");
+  assert.equal(response.headers.get("access-control-allow-origin"), null);
+  assert.equal(response.headers.get("set-cookie"), null);
+  assert.match(await response.text(), /What material is the suit/);
+  assert.deepEqual(seen, [JSON.parse(body)]);
+  for (const job of ["server failure", "bad response"]) {
+    const failed = await send(JSON.stringify({ job, controls: [] }));
+    assert.equal(failed.status, 503);
+    assert.equal(await failed.text(), "");
+  }
+  for (let n = 0; n < 5; n++) assert.equal((await send(body)).status, 200);
+  assert.equal((await send(body)).status, 429);
+  assert.equal(seen.length, 8);
 });
 
 test("only signed main pushes for the configured repo can notify the release worker", async t => {

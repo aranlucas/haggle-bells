@@ -162,7 +162,8 @@ export function Live() {
   if (!view) return <><Hero /><main><p role="status" className={trouble ? "trouble" : "loading"}>{trouble ?
     <>{trouble} <a href="/">Sign in again</a> · <a href="/?mode=practice">Open Practice</a></> : "Opening the workshop…"}</p></main></>;
   return <Board view={view} act={act} trouble={trouble}
-    mode={!view.offline ? <Modes practice={false} busy={!!busy || acting > 0} webOnly={!view.live} /> : undefined}>
+    mode={!view.offline ? <Modes practice={false} practiceHref={process.env.NEXT_PUBLIC_HAGGLE_PRACTICE_ORIGIN || "/?mode=practice"}
+      busy={!!busy || acting > 0} webOnly={!view.live} /> : undefined}>
     {view.radio && <details className="radio" open={radio} onToggle={e => setRadio(e.currentTarget.open)}>
       <summary>Workshop radio · Ask the agent <Icon name="down" /></summary>
       {radio && <Chat onChange={() => void refresh()} />}

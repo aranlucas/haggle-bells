@@ -15,7 +15,7 @@ import { research } from "../../src/research.ts";
 import type { Work } from "../../src/workshop.ts";
 import { digest } from "./crew.ts";
 import { Callboard, CALLBOARD } from "./callboard.ts";
-import { callAgentFetch, readPage, searchWeb } from "./external.ts";
+import { callAgentFetch, planQuestions, readPage, searchWeb } from "./external.ts";
 import { rankPages } from "./pinecone.ts";
 
 const web = { search: searchWeb, read: readPage, rank: rankPages };
@@ -243,13 +243,14 @@ export class Desk {
   request(base: string, input: Turn, find: boolean) {
     return this.change(base, async () => {
       if (this.haggle || this.work?.phase === "shortlist") throw new DeskError("Use Edit request or start a new job first.");
-      const work = await this.callboard.crew.scope(input, this.work, this.area);
+      const first = !this.work;
+      const work = await this.callboard.crew.scope(input, this.work, this.area, this.offline ? undefined : planQuestions);
       this.work = work;
       if (work.draft.area) {
         this.area = work.draft.area;
         await this.place.write({ near: this.area });
       }
-      if (!find || missing(work.draft).length) {
+      if (!find || missing(work.draft).length || (first && work.draft.guide?.questions.length)) {
         if (find) work.needsAnswer = true;
         return;
       }

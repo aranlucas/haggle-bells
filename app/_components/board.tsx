@@ -33,13 +33,13 @@ export function Hero({ compact = false, children }: { compact?: boolean; childre
 
 // Switching desks navigates to a fresh page. No approvals, drafts, or
 // action handlers travel between the live desk and the rehearsal.
-export function Modes({ practice, liveHref = "/", signIn, busy, webOnly }: {
-  practice: boolean; liveHref?: string; signIn?: () => void; busy?: boolean; webOnly?: boolean;
+export function Modes({ practice, liveHref = "/", practiceHref, signIn, busy, webOnly }: {
+  practice: boolean; liveHref?: string; practiceHref?: string; signIn?: () => void; busy?: boolean; webOnly?: boolean;
 }) {
   return <div className="modes" role="group" aria-label="Desk mode">
     {practice ? <span className="patch" aria-current="true">Practice</span> :
       busy ? <span aria-disabled="true" title="Finish the current task before switching.">Practice</span> :
-        <a href="/?mode=practice">Practice</a>}
+        <a href={practiceHref || "/?mode=practice"} referrerPolicy="no-referrer">Practice</a>}
     {!practice ? <span className="patch live" aria-current="true">{webOnly ? "Web only" : "Live"}</span> :
       signIn ? <button type="button" aria-label="Sign in to Live" onClick={signIn}><Icon name="lock" /> Live</button> :
         <a href={liveHref} aria-label="Open Live · sign-in required"><Icon name="lock" /> Live</a>}

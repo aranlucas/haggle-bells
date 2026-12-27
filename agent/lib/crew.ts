@@ -2,6 +2,7 @@ import { createHash, randomUUID } from "node:crypto";
 import type { Board, ClaimedTask } from "@vercel/board";
 import { NotAllowed, type Haggle, type State } from "../../src/engine.ts";
 import { coordinate, searchBrief, type SearchBrief, type Turn } from "../../src/intake.ts";
+import { tailor, type Planner } from "../../src/questions.ts";
 import { callerFor } from "../../src/posts.ts";
 import type { Research } from "../../src/shortlist.ts";
 import type { CallPlan } from "../../src/types.ts";
@@ -52,7 +53,7 @@ export class Crew {
     return { id: claim.task.id, result: post.id, by, step, summary };
   }
 
-  async scope(input: Turn, previous: Work | undefined, area: string): Promise<Work> {
+  async scope(input: Turn, previous: Work | undefined, area: string, plan?: Planner): Promise<Work> {
     const id = previous?.id ?? randomUUID();
     const revision = randomUUID();
     const { task } = await this.team.as(HOST).tasks.create(this.channel + "/work", {
@@ -62,7 +63,8 @@ export class Crew {
     });
     const claim = await this.team.as(handle(COORDINATOR)).tasks.claim(task.id, { lease: 60 });
     try {
-      const draft = coordinate(input, previous?.draft, area);
+      const parsed = coordinate(input, previous?.draft, area);
+      const draft = !previous && plan ? await tailor(parsed, plan) : parsed;
       const scopeTask = await this.publish(claim, id, COORDINATOR, "scope", "Checked the request", scopeSummary(draft), draft);
       return { id, revision, phase: "details", draft, scopeTask };
     } catch (error) {

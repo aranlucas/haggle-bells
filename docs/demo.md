@@ -6,7 +6,7 @@ Haggle Bells is a personal quote shopper for [Fly.io Hack-mas](https://fly.io/ha
 
 ## Try it without calling a shop
 
-[Open the public practice desk](https://demo--haggle-bells--default--lucas-204.sprites.app/) and stay in **Practice** for the full walkthrough. It runs in your browser, with no access to a live phone, search provider or private board. **Live** opens the Sprite’s sign-in gate for authorized users. You can complete the demo without signing in.
+[Open the public practice desk](https://demo--haggle-bells--default--lucas-204.sprites.app/) and stay in **Practice** for the full walkthrough. Pip sends a short job description to a model for questions. Use fictional details. Your answers and the simulated quotes stay in your browser. **Live** opens the Sprite’s sign-in gate for authorized users. You can complete the demo without signing in.
 
 Use Node 24 or newer. From the repository root, run `npm ci` once, then `npm run build:preview`. Open `dist-preview/index.html` in a browser. It works offline, uses fictional shops and prices, and forgets the run when you reload.
 
@@ -21,11 +21,11 @@ For the server version with a real local Vercel Board, run `npm run practice` an
 
 ## Try a different job
 
-Start a fresh Practice run and enter “I need an oil change.” Pip asks for the town and offers vehicle, oil and filter choices. In **Quick reply** try “Seattle, 2020 Subaru Forester, full synthetic with a filter, quote tire rotation separately.” Open a script and check that tire rotation stays outside the common price.
+Start a fresh Practice run and enter “I need an oil change.” Pip asks for the town and may ask about your vehicle, oil and filter. In **Quick reply** try “Seattle, 2020 Subaru Forester, full synthetic with a filter, quote tire rotation separately.” Open a script and check that tire rotation stays outside the common price.
 
 Run the three practice calls. A complete $75 offer beats the incomplete $65 one. The approved callback brings another shop to $72. Select **Add tire rotation** to see the ranking flip. Estimates use each shop’s stated extra charge. The original prices stay available under **Common total**.
 
-For a non-automotive example, try “I need a dog groomed in Portland, quote nail trim separately.” The same comparison now shows **Add nail trim**. Other jobs use editable search terms, work, inclusions and extras. All Practice prices are fictional.
+For a new trade, try “I need a cracked bridge repaired on my acoustic guitar in Tacoma.” Pip may ask about string type or how the bridge is attached. Choose an answer, leave one blank and open the three call scripts. Each should include only the details you supplied. Questions vary by run. The offline version lets you enter the trade and details yourself. All Practice prices are fictional.
 
 ## What to show live
 

@@ -2,9 +2,10 @@ import { existsSync, readFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { gzipSync } from "node:zlib";
 
-// Serve only the rehearsal and a fixed link to the host's sign-in gate.
-// No owner credentials, requests, or query parameters are forwarded.
-export function demoServer(html, liveOrigin = "", revision = "") {
+// Fixed document, optional question planner and a sign-in redirect. Never
+// expose the filesystem or proxy a request to the private service.
+/** @param {import("node:http").RequestListener} [questions] */
+export function demoServer(html, liveOrigin = "", revision = "", questions) {
   if (revision && !/^[a-f0-9]{40}$/.test(revision)) throw new Error("Invalid release revision.");
   const login = liveOrigin ? new URL(liveOrigin) : undefined;
   if (login && (login.protocol !== "https:" || login.href !== login.origin + "/")) {
@@ -15,6 +16,7 @@ export function demoServer(html, liveOrigin = "", revision = "") {
   }
   const compressed = gzipSync(html);
   return createServer((req, res) => {
+    if (questions && req.url === "/questions") return questions(req, res);
     const path = req.url.split("?")[0];
     const signingIn = !!login && req.url === "/live";
     if (!signingIn && path !== "/" && path !== "/index.html") return res.writeHead(404).end();
@@ -33,7 +35,7 @@ export function demoServer(html, liveOrigin = "", revision = "") {
       ...(revision ? { "X-Haggle-Release": revision } : {}),
       "Content-Length": body.length,
       "Cache-Control": "no-cache",
-      "Content-Security-Policy": "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; font-src data:; connect-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
+      "Content-Security-Policy": `default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; font-src data:; connect-src '${questions ? "self" : "none"}'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'`,
       "Referrer-Policy": "no-referrer",
       "X-Content-Type-Options": "nosniff",
       "Permissions-Policy": "microphone=(), camera=(), geolocation=()",
@@ -49,5 +51,10 @@ if (import.meta.main) {
   if (!html.includes("default-src 'none'") || !html.includes("Haggle Bells")) throw new Error("Build the practice page first.");
   const marker = new URL(".deployed-commit", import.meta.url);
   const revision = existsSync(marker) ? readFileSync(marker, "utf8").trim() : "";
-  demoServer(html, process.env.HAGGLE_LIVE_ORIGIN, revision).listen(Number(process.env.PORT || 8090), process.env.HOST || "0.0.0.0");
+  const url = process.env.HAGGLE_QUESTIONS_URL;
+  const questions = url ? (await import(new URL("./pip.mjs", import.meta.url).href)).connect(url) : undefined;
+  const server = demoServer(html, process.env.HAGGLE_LIVE_ORIGIN, revision, questions);
+  server.requestTimeout = 15_000;
+  server.headersTimeout = 10_000;
+  server.listen(Number(process.env.PORT || 8090), process.env.HOST || "0.0.0.0");
 }
