@@ -140,7 +140,7 @@ export function Live() {
       if (current !== actionId.current) return;
       generation.current++;
       setView(next);
-      if (action === "reset") setRadio(false);
+      if (action === "reset" || action === "switch") setRadio(false);
     } finally {
       setActing(count => count - 1);
       void refresh();

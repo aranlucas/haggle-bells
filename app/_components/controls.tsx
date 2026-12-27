@@ -4,6 +4,7 @@ import type { Turn } from "../../src/intake.ts";
 import type { View } from "../../src/view.ts";
 
 export type Act = (...args:
+  | ["switch", { base: string; id: string }]
   | ["request" | "search", { base: string; input: Turn }]
   | ["edit" | "reset" | "prepare", { base: string }]
   | ["collect", Approval[]] | ["approve", Approval]
@@ -22,6 +23,7 @@ export function approval({ id, phone, opening, task, permissions, brief, seal }:
 
 const paths = {
   lock: "M7 10V7a5 5 0 0 1 10 0v3M6 10h12a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-7a2 2 0 0 1 2-2ZM12 14v3",
+  plus: "M12 5v14M5 12h14",
   next: "M4 12h16m-7-7 7 7-7 7",
   down: "m5 9 7 7 7-7",
   reset: "M3 11a9 9 0 1 0 3-6L3 8m0-5v5h5",

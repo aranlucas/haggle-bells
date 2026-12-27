@@ -5,7 +5,7 @@ import { dollars } from "../../src/money.ts";
 import type { View } from "../../src/view.ts";
 import { FirstCalls, InProgress, Researching } from "./calls.tsx";
 import { Compare } from "./compare.tsx";
-import { Do, Elf, Icon, type Props } from "./controls.tsx";
+import { Do, Elf, failure, Icon, type Props } from "./controls.tsx";
 import { Pinboard } from "./pinboard.tsx";
 import { Details, Request } from "./request.tsx";
 import { sweater } from "./sweater.ts";
@@ -81,6 +81,12 @@ function Crew({ view, act }: Props) {
 
 /** The agent and the disconnected rehearsal select exactly the same owner-facing controls. */
 export function Board({ view, act, children, trouble, access, mode }: Props & { children?: ReactNode; trouble?: string; access?: ReactNode; mode?: ReactNode }) {
+  const [text, setText] = useState("");
+  const [drafts, setDrafts] = useState<{ id: string; title: string }[]>([]);
+  const [checking, setChecking] = useState(false);
+  const [formKey, setFormKey] = useState(0);
+  const [switching, setSwitching] = useState(false);
+  const [switchError, setSwitchError] = useState("");
   const [boardOpen, setBoardOpen] = useState(false);
   const [confirming, setConfirming] = useState(false);
   const work = view.work;
@@ -88,10 +94,34 @@ export function Board({ view, act, children, trouble, access, mode }: Props & { 
   const calling = view.plans.find(p => p.state === "calling");
   const step = !active ? 0 : !view.jobId ? 1 :
     calling || view.plans.some(p => p.kind === "quote" && p.state === "waiting") ? 2 : 3;
-  const stage = [step, work?.revision, work?.phase, calling?.id, view.choice].join("-");
+  const currentId = view.jobId ?? work?.id ?? "";
+  const requests = view.requests ?? [];
+  const count = requests.length + drafts.length;
+  const locked = checking || switching || !!calling || !!view.queued?.length || !!view.reviewing || work?.phase === "researching";
+  async function openRequest(id: string) {
+    setSwitchError("");
+    const draft = drafts.find(item => item.id === id);
+    setSwitching(true);
+    try {
+      // Unsubmitted text stays in this tab, even on a connected desk.
+      if (active || (id && !draft)) await act("switch", { base: view.revision!, id: draft ? "" : id });
+      const remaining = drafts.filter(item => item !== draft);
+      if (!active && text.trim()) remaining.unshift({ id: crypto.randomUUID(), title: text });
+      setDrafts(remaining);
+      setText(draft?.title ?? "");
+      if (!id || draft) setFormKey(key => key + 1);
+      setBoardOpen(false);
+    } catch (error) {
+      setSwitchError(failure(error));
+    } finally {
+      setSwitching(false);
+    }
+  }
+  const stage = [currentId, step, work?.revision, work?.phase, calling?.id, view.choice].join("-");
   const panel = useRef<HTMLElement>(null);
   const last = useRef(stage);
   useEffect(() => {
+    if (active) setText("");
     if (last.current === stage) return;
     last.current = stage;
     setConfirming(false);
@@ -112,13 +142,28 @@ export function Board({ view, act, children, trouble, access, mode }: Props & { 
       }}><Icon name="reset" /> {confirming ? "Confirm reset" : "Reset"}</Do>}
     </Hero>
     <main className={active ? "active" : ""}>
+      <nav className="requests" aria-label="Request management">
+        <label htmlFor="requests">My requests ({count})</label>
+        <select id="requests" value={currentId} disabled={locked || !count}
+          onChange={event => void openRequest(event.target.value)}>
+          {!active && <option value="">New request</option>}
+          {requests.map(item => <option key={item.id} value={item.id}>{item.title}</option>)}
+          {drafts.map(item => <option key={item.id} value={item.id}>Draft · {item.title}</option>)}
+        </select>
+        <button type="button" disabled={locked} onClick={() => void openRequest("")}><Icon name="plus" /> New request</button>
+      </nav>
+      {switchError && <p role="alert" className="trouble">{switchError}</p>}
       <Steps view={view} step={step} mode={mode} />
       {trouble && <p role="alert" className="trouble">{trouble}</p>}
-      {confirming && <div className="row notice">Reset clears the current desk and drops unapproved calls. <button className="link" onClick={() => setConfirming(false)}>Keep this job</button></div>}
+      {confirming && <div className="row notice">Reset clears this request and drops unapproved calls. <button className="link" onClick={() => setConfirming(false)}>Keep this job</button></div>}
       {view.boardError && <p role="alert" className="trouble">{view.boardError} {view.jobId && <Do variant="link" run={() => act("sync", {})}>Retry Board sync</Do>}</p>}
-      <section className="sheet" ref={panel} tabIndex={-1} aria-label={STEPS[step]}>
+      <section key={currentId} className="sheet" ref={panel} tabIndex={-1} aria-label={STEPS[step]}>
         {step === 0 && access}
-        {step === 0 ? <Request view={view} act={act} /> :
+        {step === 0 ? <Request key={formKey} view={view} text={text} setText={setText}
+          autoFocus={formKey > 0} act={async (...args) => {
+            setChecking(true);
+            try { await act(...args); } finally { setChecking(false); }
+          }} /> :
           work?.phase === "details" ? <Details key={work.revision} view={view} act={act} /> :
           work?.phase === "researching" ? <Researching view={view} /> :
           calling ? <InProgress view={view} act={act} plan={calling} /> :

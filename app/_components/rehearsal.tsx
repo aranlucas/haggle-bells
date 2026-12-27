@@ -8,7 +8,7 @@ import { coordinate, missing, scopeFor, searchBrief } from "../../src/intake.ts"
 import { tailor, type Planner } from "../../src/questions.ts";
 import { PRACTICE_CALLBACK, PracticeCaller, practiceResearch } from "../../src/practice.ts";
 import { postsFor, textOf, type ViewPost } from "../../src/posts.ts";
-import { emptyView, viewOf, type View } from "../../src/view.ts";
+import { emptyView, requestSummary, viewOf, type View } from "../../src/view.ts";
 import { researchSummary, scopeSummary, type Work } from "../../src/workshop.ts";
 
 // The hosted page can ask Pip for questions. Only a sanitized job and
@@ -28,6 +28,7 @@ function rehearsal(onChange: (view: View) => void, hostedQuestions: boolean) {
   let work: Work | undefined;
   let job: Haggle | undefined;
   let notes: ViewPost[] = [];
+  const history = new Map<string, { work: Work; job: Haggle | undefined; notes: ViewPost[] }>();
   const status = { live: false, linked: true };
 
   function look(): View {
@@ -37,6 +38,10 @@ function rehearsal(onChange: (view: View) => void, hostedQuestions: boolean) {
     return structuredClone({
       ...view, revision, offline: true, hostedQuestions,
       ...(work ? { work } : {}),
+      requests: [
+        ...(work ? [requestSummary(work, job?.state)] : []),
+        ...Array.from(history.values(), item => requestSummary(item.work, item.job?.state)),
+      ],
       posts: [
         ...notes.filter(p => p.by !== "You"), ...posts,
         ...(review && view.records?.length && !view.plans.some(p => p.state === "calling" || p.kind === "quote" && p.state === "waiting") ?
@@ -53,7 +58,16 @@ function rehearsal(onChange: (view: View) => void, hostedQuestions: boolean) {
 
   const act: Act = async (action, data) => {
     if ("base" in data && data.base !== revision) throw new Error("The desk changed. Check the current request.");
-    if (action === "reset" || action === "edit") {
+    if (action === "switch") {
+      if (job?.state.plans.some(p => p.state === "calling") || job?.queued.length) throw new Error("Wait for the calls to finish.");
+      const selected = history.get(data.id);
+      if (data.id && !selected) throw new Error("This request is no longer available.");
+      if (work) history.set(work.id, { work, job, notes });
+      history.delete(data.id);
+      work = selected?.work;
+      job = selected?.job;
+      notes = selected?.notes ?? [];
+    } else if (action === "reset" || action === "edit") {
       if (job?.state.plans.some(p => p.state === "calling")) throw new Error("Stop the round before starting again.");
       work = action === "edit" && work ? { id: crypto.randomUUID(), revision: crypto.randomUUID(), draft: work.draft, phase: "details" } : undefined;
       job = undefined;
