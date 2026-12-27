@@ -9,6 +9,7 @@ import { PrivateFile, same, SignIn, type Grant } from "../../src/signin.ts";
 import type { Caller } from "../../src/types.ts";
 import { emptyView, viewOf, type View } from "../../src/view.ts";
 import { numbersIn, type Shop } from "../../src/shops.ts";
+import { directOrigin } from "../../mcp/search.ts";
 import { missing, publicTerms, safeArea, scopeFor, type Turn } from "../../src/intake.ts";
 import { research } from "../../src/research.ts";
 import type { Work } from "../../src/workshop.ts";
@@ -197,7 +198,7 @@ export class Desk {
     const current = this.haggle;
     const id = current?.state.job.id ?? this.work?.id;
     const view = current ? viewOf(current, status) : emptyView(status);
-    const radio = !this.offline && !!(process.env["HAGGLE_MODEL_URL"] || process.env["ZEROROUTER_API_KEY"]);
+    const radio = !this.offline && !!(process.env["HAGGLE_MODEL_URL"] || (process.env["ZEROROUTER_API_KEY"] && directOrigin()));
     return {
       ...view, area: this.area, offline: this.offline, radio, revision: this.version,
       plans: view.plans.map(p => ({ ...p, seal: this.seal(p.id) })),
