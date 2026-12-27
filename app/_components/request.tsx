@@ -1,5 +1,5 @@
 import { useRef, useState, type FormEvent } from "react";
-import { coordinate, FORESTER_SPECS, hasRearDiscs, missing, QUICK_ANSWER, SAMPLE, type Draft, type Fields, type Lead } from "../../src/intake.ts";
+import { coordinate, FORESTER_SPECS, hasRearDiscs, missing, oilQuestions, QUICK_ANSWER, SAMPLE, type Draft, type Fields, type Lead } from "../../src/intake.ts";
 import { Elf, failure, Icon, type Props } from "./controls.tsx";
 
 export function Request({ view, act }: Props) {
@@ -22,7 +22,7 @@ export function Request({ view, act }: Props) {
   }}>
     <h2><label htmlFor="need">What should the elves price?</label></h2>
     <p>Describe the job. We’ll check the details and find shops {view.area ? <>near <b>{view.area}</b>. You can change the town.</> : "near you."}</p>
-    <textarea id="need" ref={field} placeholder="I need a quote for…" value={text} maxLength={700} rows={3} disabled={busy}
+    <textarea id="need" ref={field} placeholder="I need an oil change in Seattle…" value={text} maxLength={700} rows={3} disabled={busy}
       onChange={e => { setText(e.target.value); setError(""); }} aria-describedby="safety" />
     {error && <p className="trouble" role="alert">{error}</p>}
     <div className="row actions">
@@ -83,6 +83,15 @@ function Vehicle({ draft }: { draft: Draft }) {
   </p>;
 }
 
+const workPrompts = new Map([
+  ["pet grooming", "What kind of pet, how big, and what grooming do you want?"],
+  ["tire service", "Include the tire size, quantity and any fitting work you want priced."],
+  ["house cleaning", "How many rooms, and is this a one-time or recurring clean?"],
+  ["plumbing", "Which fixture needs work, and who will supply the parts?"],
+  ["appliance repair", "Include the appliance model and what’s going wrong."],
+  ["junk removal", "How much needs hauling, and are there stairs or other access limits?"],
+]);
+
 export function Details({ view, act }: Props) {
   const work = view.work!;
   const base = work.draft;
@@ -111,6 +120,9 @@ export function Details({ view, act }: Props) {
     setError("");
   }
   const axle = draft.axle === "both" ? "front and rear" : draft.axle;
+  const oil = draft.kind === "oil" ? oilQuestions(draft) : undefined;
+  const prompt = workPrompts.get(base.terms);
+  const oilHint = !base.area ? "Seattle" : oil?.type ? "Full synthetic" : "Quote tire rotation separately";
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     if (busy) return;
@@ -120,7 +132,9 @@ export function Details({ view, act }: Props) {
       await act("search", { base: view.revision!, input: { text: answer, edit } });
     } catch (err) { setError(failure(err)); } finally { setBusy(false); }
   };
-  const vehicle = <label>Year, make and model<input value={draft.vehicle} maxLength={64} onChange={e => change({ vehicle: e.target.value })} /></label>;
+  const vehicle = <label>Year, make and model{oil && " (if known)"}<input value={draft.vehicle} maxLength={64} placeholder={oil ? "e.g. 2020 Subaru Forester" : undefined} onChange={e => change({ vehicle: e.target.value })} /></label>;
+  const terms = <label>Public search terms<input value={draft.terms} maxLength={60} placeholder="e.g. pet grooming" onChange={e => change({ terms: e.target.value })} /></label>;
+  const job = <label>Work to price<input value={draft.work} maxLength={160} onChange={e => change({ work: e.target.value })} /></label>;
   const which = <label>Which brakes?<select value={draft.axle} onChange={e => change({ axle: e.target.value as Fields["axle"] })}>
     <option value="">Choose an axle</option><option value="rear">Rear</option><option value="front">Front</option><option value="both">Front and rear</option>
   </select></label>;
@@ -128,8 +142,10 @@ export function Details({ view, act }: Props) {
     <div className="intro">
       <div className="portrait"><Elf name="Pip" /><span>Pip</span></div>
       <div>
-        <h2>{pads ? `Let’s check the ${axle ? axle + " " : ""}brakes.` : "Let’s check the details."}</h2>
-        {pads ? <Vehicle draft={draft} /> : <p>Every shop gets the same request. We’ll ask for a full price with fees and tax.</p>}
+        <h2>{pads ? `Let’s check the ${axle ? axle + " " : ""}brakes.` : oil ? "Let’s price the oil change." : "Let’s check the details."}</h2>
+        {pads ? <Vehicle draft={draft} /> : oil ?
+          <p>{!/^oil change$/i.test(draft.work) && <><b>{draft.work}</b><br /></>}We’ll ask each shop for a total with labor, fees and tax.</p> :
+          <p>{prompt ?? "Every shop gets the same request."} We’ll ask for a full price with fees and tax.</p>}
       </div>
     </div>
     {work.warning && <p className="notice" role="alert">{work.warning}</p>}
@@ -141,7 +157,7 @@ export function Details({ view, act }: Props) {
         {pads ? <Options title="How should they price it?" name="service" value={draft.service}
           change={service => change({ service: service as Fields["service"] })}
           options={[["installed", "Installed"], ["parts", "Parts only"]]} /> :
-          <label>Public search terms<input value={draft.terms} maxLength={60} placeholder="e.g. pet grooming" onChange={e => change({ terms: e.target.value })} /></label>}
+          oil ? oil.vehicle && vehicle : terms}
       </div>
       {pads ? <>
         {(needsVehicle || !base.axle) && <div className="columns">{needsVehicle && vehicle}{!base.axle && which}</div>}
@@ -149,7 +165,15 @@ export function Details({ view, act }: Props) {
           options={[["omit", "Pads only"], ["include", draft.axle === "both" ? "Include all four" : draft.axle ? "Include both" : "Include rotors"], ["separate", "Price separately"], ["inspect", "I’m not sure"]]}
           change={rotors => change({ rotors: rotors as Fields["rotors"] })} />
         {draft.rotors === "inspect" && <p className="soft">Pads first. We’ll ask for {draft.service !== "parts" && "any inspection fee and "}a separate rotor price if needed.</p>}
-      </> : <label>Work to price<input value={draft.work} maxLength={160} onChange={e => change({ work: e.target.value })} /></label>}
+      </> : oil ? <>
+        {oil.type && <Options title="Which oil should shops quote?" name="oil" value={draft.oil ?? ""}
+          options={[["", "No preference"], ["synthetic", "Full synthetic"], ["blend", "Synthetic blend"], ["conventional", "Conventional"]]}
+          change={value => change({ oil: value as Fields["oil"] })} />}
+        {oil.filter && <label className="checkline">
+          <input type="checkbox" checked={!!draft.filter} onChange={e => change({ filter: e.target.checked })} />
+          Include a new oil filter in the total
+        </label>}
+      </> : job}
       <div className="quick">
         <label htmlFor="answer">Quick reply</label>
         {pads && !base.area && !base.service && !base.rotors && <button type="button" className="link" onClick={() => {
@@ -157,12 +181,14 @@ export function Details({ view, act }: Props) {
           quick.current?.focus();
         }}><Icon name="star" /> Use example answer</button>}
         <input id="answer" ref={quick} autoComplete="off" value={answer} maxLength={700}
-          placeholder={pads ? base.area ? "Installed, price rotors separately." : QUICK_ANSWER : "e.g. Seattle, WA"}
+          placeholder={pads ? base.area ? "Installed, price rotors separately." : QUICK_ANSWER :
+            oil ? `e.g. ${oilHint}${!base.area && oil.type ? ", full synthetic" : ""}` : "e.g. Seattle, WA"}
           onChange={e => { setAnswer(e.target.value); setError(""); }} />
       </div>
       <details className="adjust" open={expanded} onToggle={e => setExpanded(e.currentTarget.open)}>
         <summary>Edit request{!view.offline && " or name shops"}<Icon name="down" /></summary>
         {pads && (!needsVehicle || base.axle) && <div className="columns">{!needsVehicle && vehicle}{base.axle && which}</div>}
+        {oil && <div className="columns">{terms}{job}</div>}
         <div className="columns">
           <label>Also include in the total<input placeholder="Comma-separated items" value={draft.include} maxLength={160} onChange={e => change({ include: e.target.value })} /></label>
           <label>Other separate prices<input placeholder="Comma-separated extras" value={draft.separate} maxLength={120} onChange={e => change({ separate: e.target.value })} /></label>

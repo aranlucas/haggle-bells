@@ -19,6 +19,14 @@ For the server version with a real local Vercel Board, run `npm run practice` an
 5. **Change one assumption.** Choose **What if I need rotors?** Sleigh Stoppers now looks $10 cheaper at $455 versus $465. Both sums need confirmation. Neither can be picked or used for bargaining.
 6. **Stay in control.** Return to **Common total** and pick Brake Dancers for $305. That records the choice. Nothing is booked or paid for.
 
+## Try a different job
+
+Start a fresh Practice run and enter “I need an oil change.” Pip asks for the town and offers vehicle, oil and filter choices. In **Quick reply** try “Seattle, 2020 Subaru Forester, full synthetic with a filter, quote tire rotation separately.” Open a script and check that tire rotation stays outside the common price.
+
+Run the three practice calls. A complete $75 offer beats the incomplete $65 one. The approved callback brings another shop to $72. Select **Add tire rotation** to see the ranking flip. Estimates use each shop’s stated extra charge. The original prices stay available under **Common total**.
+
+For a non-automotive example, try “I need a dog groomed in Portland, quote nail trim separately.” The same comparison now shows **Add nail trim**. Other jobs use editable search terms, work, inclusions and extras. All Practice prices are fictional.
+
 ## What to show live
 
 In web-only mode, expand a result on Holly’s shortlist to show the shop’s page, service evidence and published phone number. A listing has no quoted price. Use the practice run for the call sequence and keep real customer details, owner links and access credentials out of recordings.

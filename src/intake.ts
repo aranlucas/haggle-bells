@@ -17,6 +17,8 @@ export const fields = z.strictObject({
   axle: z.enum(["", "rear", "front", "both"]),
   service: z.enum(["", "installed", "parts"]),
   rotors: z.enum(["", "omit", "include", "separate", "inspect"]),
+  oil: z.enum(["", "synthetic", "blend", "conventional"]).optional(),
+  filter: z.boolean().optional(),
   work: line(160),
   terms: line(60),
   include: line(160),
@@ -30,7 +32,7 @@ export const turn = z.strictObject({
 });
 export type Turn = z.input<typeof turn>;
 export interface Draft extends Fields {
-  kind: "pads" | "other";
+  kind: "pads" | "oil" | "other";
   corrected: boolean;
 }
 export type Scope = Pick<Job, "request" | "title" | "scope" | "extras">;
@@ -90,7 +92,7 @@ function placeIn(input: string, followUp: boolean): string | undefined {
     if (!followUp && parts.length === 1) continue;
     if (!followUp && /\b(?:repair|replace|fix|clean|install|removal|services?|grooming|parts|quote|brakes?|new|want|find|get|need|any|pick|haul|oil|change|shop|estimate|car|tires?)\b/i.test(part)) continue;
     const place = clean(followUp ? part.replace(/^(?:install(?:ed|ation)?|parts only)\s+/i, "") : part);
-    if (place && safeArea(place) && !REPLY.test(place) &&
+    if (place && safeArea(place) && !REPLY.test(place) && !/\b(?:synthetic|conventional|filter|oil)\b/i.test(place) &&
         (followUp || /^[A-Z]/.test(part)) && (!followUp || !/^(?:i need|call|price|ask|can|quote|the|no|yes|full|just)\b/i.test(part))) {
       const state = parts[index + 1];
       return state && /^[A-Z]{2}$/.test(state) ? place + ", " + state : place;
@@ -109,7 +111,7 @@ function vehicleIn(text: string): string | undefined {
   const match = text.match(/\b((?:19|20)\d{2})\s+([a-z][\w.-]*(?:\s+[\w.-]+){0,3})/i);
   if (!match) return;
   const words = match[2]!.replace(/[.]+$/, "").split(/\s+/);
-  const stop = words.findIndex(word => /^(?:at|for|on|in|by|near|around|is|with|and|include|no|to|parts?|new|rear|front|brakes?|pads?|rotors?|install(?:ed|ation)?|only|price|just|need[st]?|please|both|separate(?:ly)?|instead|the|not|from|all|plus|zip|\d{5})$/i.test(word));
+  const stop = words.findIndex(word => /^(?:at|for|on|in|by|near|around|is|with|and|include|no|to|parts?|new|rear|front|brakes?|pads?|rotors?|oil|full|synthetic|conventional|install(?:ed|ation)?|only|price|just|need[st]?|please|both|separate(?:ly)?|instead|the|not|from|all|plus|zip|\d{5})$/i.test(word));
   const model = words.slice(0, stop < 0 ? undefined : stop).map(word =>
     /^foreste[dr]$/i.test(word) ? "Forester" : /\d|-|^(?:bmw|gmc|vw|mini|ram|kia|crv|rav|wrx)$/i.test(word)
       ? word.toUpperCase() : word[0]?.toUpperCase() + word.slice(1).toLowerCase());
@@ -121,7 +123,7 @@ function vehicleIn(text: string): string | undefined {
 const services: [RegExp, string][] = [
   [/\b(?:brakes?|rotors?|calipers?)\b/i, "brake repair"],
   [/\b(?:windshield|auto glass)\b/i, "windshield replacement"],
-  [/\b(?:oil change|chang(?:e|ing) (?:the |my |car )?oil|synthetic oil)\b/i, "oil change"],
+  [/\b(?:oil[- ](?:and (?:oil )?filter )?change(?:s|d)?|chang(?:e|ing) (?:the |my |car |engine )?oil|synthetic oil)\b/i, "oil change"],
   [/\b(?:tires?|tyres?|wheel alignment)\b/i, "tire service"],
   [/\b(?:bikes?|bicycles?)\b/i, "bicycle repair"],
   [/\b(?:dog|pup|poodle|cat|pet|groom(?:ing)?)\b/i, "pet grooming"],
@@ -147,6 +149,7 @@ const services: [RegExp, string][] = [
 function shopIn(text: string): Lead | undefined {
   const name = text.match(/\b(?:try|call|ask|check with|only at|at|from|contact|use)\s+([^,;!?]+?)(?=\s+(?:in|near|for|about|and|on|at|main line|phone|\+?1?\s*\(?\d{3})\b|[,;!?]|\.?$)/i)?.[1]?.trim();
   if (!name || !publicShopName(name) || /^(?:town|me|most|a|my|the|least|them|for|prices?|about|both|instead|separate|just)\b/i.test(name)) return;
+  if (/^(?:around|nearby|(?:local |nearby )?(?:auto )?(?:shops?|garages?|places)|(?:full |fully )?synthetic(?: blend)?(?: oil)?|conventional(?: oil)?)$/i.test(name)) return;
   return { name, phone: /\b(?:my|callback|mobile|cell|fax|text me)\b/i.test(text) ? "" : numbersIn(text)[0] ?? "", main: false };
 }
 
@@ -158,13 +161,17 @@ function jobItems(text: string) {
 }
 
 function workIn(text: string, area: string, preferred?: Lead) {
+  text = text.replace(/\bcall around (?:town )?(?:for |about )?/i, "").replace(/\bnear me\b/gi, "");
   let work = text.replace(/^(?:(?:hello|hi|please|hey)[,! ]*|(?:can|could|would) (?:you|i) |(?:i(?:'d|’d| would)? )?(?:need|want|like|am looking for|looking for|check town for|find out what it costs to have|find someone to|find|price|get|give|compare|ask|me|some|a|an|local|prices?|quotes?|estimates?|cost|to|on|for|how much|does it cost)\b[ ,:?!-]*)+/i, "");
   for (const part of [area, preferred?.name]) {
     if (!part) continue;
     const value = part.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
     work = work.replace(new RegExp("(?:\\b(?:in|near|around|at|from|try|call|ask|use|check with)\\s+)?\\b" + value + "(?=$|[ ,.!?])", "i"), "");
   }
-  return compact(work.replace(/^[, .-]+|[, .!?-]+$/g, ""))
+  return compact(work.replace(/[, .]+(?:i[’']m|i am|we[’']re|we are)\s*$/i, "").replace(/^[, .-]+|[, .!?-]+$/g, ""))
+    .replace(/^pricing (?:on|for) (?:an? )?/i, "")
+    .replace(/^(?:(?:my|the) )?oil changed\b/i, "oil change")
+    .replace(/^my ((?:19|20)\d{2} [\w -]+?) needs (?:an? )?(.+?\boil change\b.*)$/i, "$2 for a $1")
     .replace(/^check the cost (?:of|for) /i, "")
     .replace(/^groom (my |our |a )?(dog|cat|pet)\b/i, "grooming $1$2")
     .replace(/^((?:a |my )?(?:dog|cat|pet)) groomed\b/i, "grooming $1")
@@ -172,7 +179,25 @@ function workIn(text: string, area: string, preferred?: Lead) {
     .replace(/^replace /i, "replacing ").replace(/^fix /i, "fixing ");
 }
 
-const empty: Fields = { area: "", vehicle: "", axle: "", service: "", rotors: "", work: "", terms: "", include: "", separate: "", named: [] };
+const empty: Fields = { area: "", vehicle: "", axle: "", service: "", rotors: "", oil: "", filter: false, work: "", terms: "", include: "", separate: "", named: [] };
+
+const oilLabels = { synthetic: "full synthetic oil", blend: "synthetic blend oil", conventional: "conventional oil" };
+function oilType(text: string) {
+  if (/\b(?:synthetic[- ]blend|semi[- ]synthetic)\b/i.test(text)) return "blend";
+  if (/\b(?:full(?:y)?[- ])?synthetic\b/i.test(text)) return "synthetic";
+  if (/\bconventional\b/i.test(text)) return "conventional";
+  return "";
+}
+
+/** Omit questions already answered in the owner's description. Keep their original wording. */
+export function oilQuestions(draft: Draft) {
+  const supplied = [draft.work, draft.include, draft.separate].join(", ");
+  return {
+    vehicle: !vehicleIn(draft.work),
+    type: !oilType(supplied),
+    filter: !/\bfilters?\b/i.test(supplied),
+  };
+}
 
 /** Merge each answer into the same typed draft. No transcript or search result is a script. */
 export function coordinate(input: Turn, previous?: Draft, remembered = ""): Draft {
@@ -213,6 +238,17 @@ export function coordinate(input: Turn, previous?: Draft, remembered = ""): Draf
       if (!previous) {
         draft.work = workIn(items.main, draft.area, preferred);
         draft.terms = services.find(([pattern]) => pattern.test(draft.work))?.[1] ?? "";
+        if (draft.terms === "oil change") draft.kind = "oil";
+      } else if (draft.kind === "oil") {
+        const questions = oilQuestions(draft);
+        const vehicle = vehicleIn(items.main);
+        if (questions.vehicle && vehicle) draft.vehicle = vehicle;
+        const parts = items.main.split(/,|\band\b/i);
+        const positive = (part: string) => !/\b(?:not|no|without|don['’]t|skip|or)\b/i.test(part);
+        const type = parts.find(part => positive(part) && oilType(part));
+        if (questions.type && type) draft.oil = oilType(type);
+        if (questions.filter && parts.some(part => positive(part) &&
+            /(?:^|\b(?:include|with|plus|add) )\s*(?:a |the )?(?:new )?(?:oil )?filter\b/i.test(part))) draft.filter = true;
       }
     }
   }
@@ -227,7 +263,7 @@ export function coordinate(input: Turn, previous?: Draft, remembered = ""): Draf
     throw new IntakeError("Keep the job short and the contact details in the shop fields.");
   }
   if (draft.area && !safeArea(draft.area)) throw new IntakeError("Use a town or a five-digit ZIP. Keep private details out of the area.");
-  if (draft.terms && !publicTerms(draft.terms)) throw new IntakeError("Use a short, public service name like “brake repair”.");
+  if (draft.terms && !publicTerms(draft.terms)) throw new IntakeError("Use a short public service name, without personal details.");
   for (const value of [draft.vehicle, draft.work, draft.include, draft.separate]) {
     if (PRIVATE.test(value) || ORDER.test(value) || UNSAFE.test(value) || numbersIn(value).length || /\b(?:under|up to|below|at most)\s+\d/i.test(value)) {
       throw new IntakeError("Use only the work and parts you want priced. Leave out private details, amounts and instructions.");
@@ -282,8 +318,20 @@ export function scopeFor(draft: Draft): Scope {
     }
     if (installed) scope.push({ key: "labor", label: "all installation labor" });
     request = `${pads}${draft.rotors === "include" ? " and " + rotors : ""} for a ${draft.vehicle}, ${installed ? "installed" : "parts only, no installation"}`;
+  } else if (draft.kind === "oil") {
+    const questions = oilQuestions(draft);
+    if (questions.vehicle && draft.vehicle) request += " for a " + draft.vehicle;
+    scope.push({ key: "work", label: request });
+    if (questions.type && draft.oil) {
+      const type = oilLabels[draft.oil];
+      request += " using " + type;
+      scope.push({ key: "oil", label: type });
+    }
+    if (questions.filter && draft.filter) scope.push({ key: "filter", label: "a new oil filter" });
+    scope.push({ key: "labor", label: "all labor" });
+    title = request.slice(0, 80);
   } else {
-    scope.push({ key: "work", label: draft.work });
+    scope.push({ key: "work", label: request });
   }
   const items = split(draft.include);
   const options = split(draft.separate);

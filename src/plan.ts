@@ -92,6 +92,11 @@ function sealed(job: Job, plan: CallPlan): CallPlan {
 
 const list = (items: string[]) => items.map((item) => `- ${item}`).join("\n");
 
+function spokenWork(text: string) {
+  if (/^oil[- ](?:change|and filter change)\b/i.test(text)) return "an " + text;
+  return /^(?:(?:full |fully )?synthetic(?: blend)?|conventional) oil change\b/i.test(text) ? "a " + text : text;
+}
+
 function permissions(action: string) {
   return {
     allow: [action, "Give the approved first name and callback number."],
@@ -115,7 +120,7 @@ export function planQuote(job: Job, business: Business, id: string): CallPlan {
     brief: {
       questions: [
         "What is the total with all fees and tax, the base price and each individual fee?",
-        ...job.scope.map((s) => `Does the total include ${s.label}?`),
+        ...job.scope.map((s) => `Does the total include ${spokenWork(s.label)}?`),
         ...(job.extras?.length ? [`What would each of these cost separately: ${job.extras.map((e) => e.label).join("; ")}?`] : []),
         ...(job.extras?.some(item => item.key === "inspection") ? [
           "How do you check if the rotors need replacing? Is the inspection included, charged separately or credited toward repairs?",
@@ -126,7 +131,7 @@ export function planQuote(job: Job, business: Business, id: string): CallPlan {
       facts: [`The requested work is ${job.request}.`],
     },
     permissions: permissions("Ask for itemized pricing, inclusions, optional prices and availability."),
-    opening: `${disclosure(job)} May I get a price for ${job.request}?`,
+    opening: `${disclosure(job)} May I get a price for ${spokenWork(job.request)}?`,
     task: [
       `Get a price from the business for ${job.request}.`,
       "If a receptionist or automated menu answers, ask for a live person who can quote this work. If offered voicemail, ask once for another available estimator or reception. Wait through transfers and repeat the question to the person who answers. If nobody is available, record the best time to call back and end. Never treat a transfer or voicemail as a quote.",
@@ -173,7 +178,7 @@ export function planBargain(job: Job, business: Business, quote: Quote, quotes: 
       ],
     },
     permissions: permissions("Clarify the quote and ask once for a better price as instructed."),
-    opening: `${disclosure(job)} I'm calling back about ${job.request}.${theirs} Do you have a minute?`,
+    opening: `${disclosure(job)} I'm calling back about ${spokenWork(job.request)}.${theirs} Do you have a minute?`,
     task: [
       `Call the business back about their quote for ${job.request}.`,
       `Keep the same scope: ${job.scope.map(s => s.label).join(", ")}.`,

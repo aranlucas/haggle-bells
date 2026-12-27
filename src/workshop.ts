@@ -27,8 +27,9 @@ export function scopeSummary(draft: Draft) {
   const gaps = missing(draft);
   const what = draft.kind === "pads" ? [draft.vehicle, draft.axle, "brake pads"].filter(Boolean).join(" · ") : draft.work;
   if (gaps.length) return [what, "Still need " + gaps.join(", ") + "."].filter(Boolean).join(". ");
-  const { request, extras } = scopeFor(draft);
-  return [request + " · " + draft.area, "Include all fees and tax.", ...(extras?.length ? ["Price separately — " + extras.map(e => e.label).join(", ") + "."] : [])].join(" ");
+  const { request, scope, extras } = scopeFor(draft);
+  const include = scope.filter(item => item.key === "fees_tax" || !request.includes(item.label)).map(item => item.label);
+  return [request + " · " + draft.area, "Include " + include.join(", ") + ".", ...(extras?.length ? ["Price separately — " + extras.map(e => e.label).join(", ") + "."] : [])].join(" ");
 }
 
 export function researchSummary(result: Research) {

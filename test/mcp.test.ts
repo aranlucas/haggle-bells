@@ -9,7 +9,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { searchToken } from "../mcp/local.ts";
 import { POST } from "../app/api/mcp/route.ts";
-import { startSearchServer, type RunningSearchServer } from "../mcp/search.ts";
+import { searchRequest, startSearchServer, type RunningSearchServer } from "../mcp/search.ts";
 
 interface SeenRequest {
   url: string;
@@ -102,7 +102,16 @@ after(async () => {
   });
 });
 
-test("the MCP server publishes web_search and always calls ZeroRouter directly", async () => {
+test("a direct key has no default destination and works only with an explicit provider origin", () => {
+  const key = { ZEROROUTER_API_KEY: "sample-only" };
+  for (const root of ["", "http://provider.example", "https://user@provider.example", "https://provider.example/v1", "https://provider.example/?q=1"]) {
+    assert.throws(() => searchRequest({ ...key, ZEROROUTER_ROOT: root }), /ZEROROUTER_ROOT/);
+  }
+  assert.deepEqual(searchRequest({ ...key, ZEROROUTER_ROOT: "https://provider.example/" }),
+    { url: "https://provider.example/v1/search", headers: { authorization: "Bearer sample-only" } });
+});
+
+test("the MCP server publishes web_search and calls the configured ZeroRouter directly", async () => {
   const server = await open({
     ZEROROUTER_ROOT: upstreamUrl,
     ZEROROUTER_API_KEY: "test-key",
@@ -217,16 +226,16 @@ test("the app's /api/mcp route serves web_search", async () => {
 });
 
 test("the local Sprite connector can authenticate search without a key, and private queries never leave", async () => {
-  const server = await open({ HAGGLE_MODEL_URL: upstreamUrl + "/v1", HAGGLE_CALLER: "Lucas Test" });
+  const server = await open({ HAGGLE_MODEL_URL: upstreamUrl + "/v1", HAGGLE_CALLER: "Sam Test" });
   seen.length = 0;
   try {
-    for (const query of ["my budget $390", "private note", "call back +12065550118", "brake repair for Lucas", "shop under 500", "personal@example.net"]) {
+    for (const query of ["my budget $390", "private note", "call back +12065550118", "brake repair for Sam", "shop under 500", "personal@example.net"]) {
       const result = await server.client.callTool({ name: "web_search", arguments: { query } });
       assert.equal((result as ToolResult).isError, true, query);
     }
     assert.equal(seen.length, 0);
-    const result = await server.client.callTool({ name: "web_search", arguments: { query: "brake repair 98115" } });
+    const result = await server.client.callTool({ name: "web_search", arguments: { query: "brake repair 98101" } });
     assert.equal((result as ToolResult).isError ?? false, false);
-    assert.deepEqual(seen, [{ url: "/v1/search", auth: undefined, body: { query: "brake repair 98115", max_results: 5 } }]);
+    assert.deepEqual(seen, [{ url: "/v1/search", auth: undefined, body: { query: "brake repair 98101", max_results: 5 } }]);
   } finally { await server.close(); }
 });

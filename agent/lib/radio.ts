@@ -1,4 +1,4 @@
-import { FORESTER_SPECS, hasRearDiscs, missing } from "../../src/intake.ts";
+import { FORESTER_SPECS, hasRearDiscs, missing, oilQuestions } from "../../src/intake.ts";
 import { dollars } from "../../src/money.ts";
 import type { View } from "../../src/view.ts";
 import { scopeSummary } from "../../src/workshop.ts";
@@ -34,14 +34,22 @@ export function requestStatus(view: View) {
     ...(work.warning ? { warning: work.warning } : {}),
   };
   if (needed.length) {
+    const oil = draft.kind === "oil" ? oilQuestions(draft) : undefined;
+    const optional = oil ? [
+      ...(oil.vehicle && !draft.vehicle ? ["year, make and model"] : []),
+      ...(oil.type && !draft.oil ? ["oil preference"] : []),
+      ...(oil.filter && !draft.filter ? ["whether to include a new oil filter"] : []),
+    ] : [];
     return {
       ...status,
       needed,
+      ...(optional.length ? { optional } : {}),
       ...(hasRearDiscs(draft) && !draft.rotors ? {
         brake_note: "The US 2020 Subaru Forester has rear disc brakes. If unsure, ask how the shop checks the rotors, any inspection fee and the added cost only if needed. Pads alone and rotors included or priced separately are also options.",
         source: FORESTER_SPECS,
       } : {}),
-      next: "Ask for only the missing details together. The owner can reply here or use the form.",
+      next: optional.length ? "Ask for the missing location and invite any optional details the owner knows." :
+        "Ask for only the missing details together. The owner can reply here or use the form.",
     };
   }
 

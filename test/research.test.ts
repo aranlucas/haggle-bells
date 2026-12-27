@@ -8,6 +8,26 @@ import { publishedLine } from "../src/shortlist.ts";
 import type { Hit, Web } from "../src/shops.ts";
 
 const brief = { area: "Seattle", terms: "brake repair", named: [] };
+
+test("oil research needs an actual oil-change offering on a local shop page", async () => {
+  const evidence: Record<string, string> = {
+    garage: "Seattle brake service. We repair oil leaks and can change a tire.",
+    closed: "We no longer offer oil changes in Seattle.",
+    stopped: "Oil changes are not available at our Seattle location.",
+    lube: "Seattle full synthetic oil changes.",
+    service: "We change your engine oil in Seattle.",
+  };
+  const names = Object.keys(evidence);
+  const found = await research({
+    search: async () => names.map(name => ({ title: name, content: "Oil changes", url: "https://" + name + ".example/" })),
+    read: async url => {
+      const name = new URL(url).hostname.split(".")[0]!;
+      return page(name + " Auto", "206-555-011" + names.indexOf(name), evidence[name]);
+    },
+  }, { terms: "oil change", area: "Seattle", named: [] });
+  assert.deepEqual(found.shops.map(s => s.name), ["lube Auto", "service Auto"]);
+  assert.equal(found.skipped.filter(s => /confirm this service/.test(s.reason)).length, 3);
+});
 const listing = (name: string, content = ""): Hit => ({ title: name, url: "https://" + name + ".example/brakes?tracking=123", content });
 const page = (name: string, phone: string, body = "Seattle brake repair and pad replacement.") =>
   `<title>${name}</title><p>${body}</p><a href="tel:${phone}">Call ${phone}</a>`;

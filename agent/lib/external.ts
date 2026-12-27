@@ -1,6 +1,6 @@
 import { createOpenAICompatible } from "@ai-sdk/openai-compatible";
 import { generateText } from "ai";
-import { publicSearchQuery, searchRequest } from "../../mcp/search.ts";
+import { directOrigin, publicSearchQuery, searchRequest } from "../../mcp/search.ts";
 import type { Hit } from "../../src/shops.ts";
 
 /**
@@ -9,11 +9,12 @@ import type { Hit } from "../../src/shops.ts";
  */
 const gatewayUrl = process.env["HAGGLE_MODEL_URL"]?.replace(/\/$/, "");
 const chatKey = process.env["ZEROROUTER_API_KEY"];
+const root = directOrigin();
 const zerorouter = createOpenAICompatible({
   name: "zerorouter",
   // On the Sprite this can point at a connector, which adds the key without the Sprite seeing it.
-  baseURL: gatewayUrl ?? "https://router.lucasarango.space/v1",
-  ...(!gatewayUrl && chatKey ? { apiKey: chatKey } : {}),
+  baseURL: gatewayUrl || (root ? root + "/v1" : "https://router.invalid/v1"),
+  ...(!gatewayUrl && root && chatKey ? { apiKey: chatKey } : {}),
   includeUsage: true,
 });
 

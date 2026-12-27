@@ -25,6 +25,16 @@ function trimEnd(value: string): string {
   return value.replace(/\/+$/, "");
 }
 
+/** A direct key belongs to the provider configured by the operator of this installation. */
+export function directOrigin(env: Readonly<Record<string, string | undefined>> = process.env) {
+  const root = envValue(env, "ZEROROUTER_ROOT")?.trim();
+  if (!root) return;
+  const url = URL.parse(trimEnd(root));
+  if (!url || url.href !== url.origin + "/") return;
+  const local = ["localhost", "127.0.0.1", "[::1]"].includes(url.hostname);
+  if (url.protocol === "https:" || (local && url.protocol === "http:")) return url.origin;
+}
+
 /** The ZeroRouter search endpoint this process may call, and the auth header it needs. */
 export function searchRequest(env: Readonly<Record<string, string | undefined>> = process.env): SearchRequest {
   if (envValue(env, "HAGGLE_PRACTICE") === "yes") throw new Error("Web search is off in practice.");
@@ -36,7 +46,8 @@ export function searchRequest(env: Readonly<Record<string, string | undefined>> 
     throw new Error("ZEROROUTER_API_KEY is not set");
   }
 
-  const root = trimEnd(envValue(env, "ZEROROUTER_ROOT") || "https://router.lucasarango.space");
+  const root = directOrigin(env);
+  if (!root) throw new Error("Set ZEROROUTER_ROOT to your provider’s HTTPS origin without /v1");
 
   return { url: `${root}/v1/search`, headers: { authorization: `Bearer ${key}` } };
 }

@@ -27,7 +27,7 @@ export const practiceJob: Job = {
   request: "new front and rear brake pads, installed, on a 2020 Subaru Forester",
   scope: brakeScope,
   extras: brakeExtras,
-  caller: "Lucas Arango",
+  caller: "Sam Rivera",
   callback: PRACTICE_CALLBACK,
   ceiling: 70_000,
 };
@@ -52,8 +52,11 @@ export const practiceBusinesses: Business[] = [
 
 /** The practice catalog is data, never a fallback for failed web research. */
 export function practiceResearch(brief: SearchBrief): Research {
-  const auto = /brake|auto|tire|oil change/i.test(brief.terms);
-  const names = auto ? practiceBusinesses.map(b => b.name) : ["Holly & Co.", "The Snow Day Crew", "North Star Works"];
+  const names = /\bbrakes?\b/i.test(brief.terms) ? practiceBusinesses.map(b => b.name)
+    : /\boil\b/i.test(brief.terms) ? ["Holly Motor Oil", "North Pole Lube", "Evergreen Auto Care"]
+    : /\b(?:auto|tires?)\b/i.test(brief.terms) ? ["Holly Garage", "Sleigh Service", "Evergreen Auto Care"]
+    : /\bgrooming\b/i.test(brief.terms) ? ["Holly Paws", "The Merry Groomer", "North Star Pets"]
+    : ["Holly & Co.", "The Snow Day Crew", "North Star Works"];
   const checkedAt = new Date().toISOString();
   const shops = practiceBusinesses.map((business, index): Business => ({
     ...business, id: "sample" + index, name: names[index]!,
@@ -109,7 +112,7 @@ type Say = (speaker: Line["speaker"], text: string) => Promise<void>;
 /** Rehearse the same decision with the owner's own optional items on a non-brake job. */
 function adapt(script: Script, id: string, job: Job): Script {
   if (!id.startsWith("sample") || !job.scope.some(item => item.key === "work")) return script;
-  const small = /\b(?:groom\w*|haircut|oil change|changing (?:the |my )?oil)\b/i.test(job.request);
+  const small = /\b(?:groom\w*|haircut|oil[- ]changes?|chang(?:e|ing) (?:the |my |car )?oil|oil changed)\b/i.test(job.request);
   const rates = small ? {
     sample0: { base: 8_000, fee: { label: "service fee and tax", cents: 800 }, floor: 7_200 },
     sample1: { base: 5_900, hidden: { label: "service fee", cents: 600 }, floor: 7_900 },
