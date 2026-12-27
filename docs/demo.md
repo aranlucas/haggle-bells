@@ -2,7 +2,7 @@
 
 **Would you take a $279 brake job over a $315 one?** In this fictional practice round, our elves check what each price covers, catch an unexplained $30 gap, and get a better offer with one approved callback.
 
-Haggle Bells is a personal quote shopper for [Fly.io Hack-mas](https://fly.io/hackmas/). On a Fly.io Sprite, a Sprites connector powers the search and Vercel Board carries the request, shop evidence and caller reports between agents. You choose who can be called and whether to book anything yourself.
+Haggle Bells is a personal quote shopper for [Fly.io Hack-mas](https://fly.io/hackmas/). The Live desk runs on a Fly.io Sprite. Holly searches through ZeroRouter, uses a Pinecone connector to rank candidate pages and checks the shop websites. Vercel Board carries the request, sources and caller reports between agents. You choose who can be called and whether to book anything yourself.
 
 ## Try it without calling a shop
 
