@@ -1,19 +1,30 @@
-import { randomBytes } from "node:crypto";
+import { randomBytes, randomUUID } from "node:crypto";
 import path from "node:path";
+import { Pairing } from "../../src/pairing.ts";
 import { DigitsCaller } from "../../src/digits.ts";
-import { Haggle, type State } from "../../src/engine.ts";
+import { Haggle, NotAllowed, type Approval, type State } from "../../src/engine.ts";
 import { jobFrom, type HaggleInput } from "../../src/job.ts";
-import { PRACTICE_CALLBACK, PracticeCaller } from "../../src/practice.ts";
+import { PRACTICE_CALLBACK, PracticeCaller, practiceResearch } from "../../src/practice.ts";
 import { PrivateFile, same, SignIn, type Grant } from "../../src/signin.ts";
 import type { Caller } from "../../src/types.ts";
 import { emptyView, viewOf, type View } from "../../src/view.ts";
-import { findShops, numbersIn, type Shop } from "../../src/shops.ts";
+import { numbersIn, type Shop } from "../../src/shops.ts";
+import { missing, publicTerms, safeArea, scopeFor, type Turn } from "../../src/intake.ts";
+import { research } from "../../src/research.ts";
+import type { Work } from "../../src/workshop.ts";
+import { digest } from "./crew.ts";
 import { Callboard, CALLBOARD } from "./callboard.ts";
 import { callAgentFetch, readPage, searchWeb } from "./external.ts";
 
 export class DeskError extends Error {}
 
-export const OWNER_COOKIE = "haggle_owner";
+type Saved = (State | { job?: never }) & { work?: Work };
+
+// Browsers share cookies across localhost ports. A practice launch must never
+// replace the owner's sign-in for another desk in the same browser.
+const practicePort = process.env["HAGGLE_PRACTICE"] === "yes" &&
+  process.env["HAGGLE_URL"]?.match(/^http:\/\/localhost:(\d+)\/?$/)?.[1];
+export const OWNER_COOKIE = practicePort ? "haggle_practice_" + practicePort : "haggle_owner";
 
 /** Only this app sends it, in answer to its own look from outside. */
 export const KNOCK_HEADER = "x-haggle-bells";
@@ -27,7 +38,14 @@ export class Desk {
   readonly signIn: SignIn | undefined;
   private readonly live: boolean;
   private readonly data = process.env["HAGGLE_DATA"] ?? ".data";
-  private readonly board: PrivateFile<State>;
+  private readonly board: PrivateFile<Saved>;
+  private readonly place: PrivateFile<{ near: string }>;
+  private area = "";
+  private work: Work | undefined;
+  private version: string = randomUUID();
+  private changing = false;
+  private storageFault = false;
+  readonly offline: boolean;
   private readonly caller: Caller;
   /** The real call agent. Practice has none. */
   private readonly phone: DigitsCaller | undefined;
@@ -36,17 +54,24 @@ export class Desk {
   readonly callboard: Callboard;
   private readonly keys: PrivateFile<{ key: string }>;
   private ownerKey = "";
+  private pairing!: Pairing;
   /** Shops the web search turned up, by number. */
   private readonly found = new Map<string, Shop>();
+  private lastSearch = 0;
   private guarded: { until: number; answer: Promise<boolean> } | undefined;
   private writing: Promise<void> = Promise.resolve();
 
   private constructor() {
-    const gateway = process.env["HAGGLE_GATEWAY"]?.replace(/\/$/, "");
-    this.live = gateway !== undefined;
+    const practice = process.env["HAGGLE_PRACTICE"] === "yes";
+    const gateway = practice ? undefined : process.env["HAGGLE_GATEWAY"]?.trim().replace(/\/$/, "") || undefined;
+    this.live = !!gateway;
+    this.offline = practice || (!this.live && process.env["HAGGLE_RESEARCH"] !== "web");
+    const mode = this.live ? "" : this.offline ? "practice" : "research";
+    const folder = mode ? path.join(this.data, mode) : this.data;
+    this.place = new PrivateFile(path.join(this.data, mode ? mode + "-area.json" : "area.json"));
     this.keys = new PrivateFile<{ key: string }>(path.join(this.data, "owner.json"));
-    this.board = new PrivateFile<State>(path.join(this.data, this.live ? "board.json" : "practice.json"));
-    this.callboard = new Callboard(this.data, this.live);
+    this.board = new PrivateFile<Saved>(path.join(this.data, mode ? mode + ".json" : "board.json"));
+    this.callboard = new Callboard(folder, this.live, this.offline);
 
     if (gateway === undefined) {
       this.caller = new PracticeCaller(Number(process.env["HAGGLE_PACE"] ?? 750));
@@ -74,15 +99,25 @@ export class Desk {
 
     desk.ownerKey = owner?.key ?? randomBytes(32).toString("base64url");
 
+    desk.pairing = new Pairing(desk.data, desk.ownerKey);
     if (!owner) {
       await desk.keys.write({ key: desk.ownerKey });
     }
 
+    const named = (await desk.place.read())?.near ?? (desk.offline ? "" : process.env["HAGGLE_AREA"] ?? "");
+    desk.area = safeArea(named) ? named : "";
     const saved = await desk.board.read();
+    desk.work = saved?.work;
+    if (desk.work?.phase === "researching") {
+      desk.work.phase = "details";
+      desk.work.warning = "Research was interrupted. Your request is saved. Find shops again when ready.";
+      await desk.commit();
+    }
 
-    if (saved) {
+    if (saved?.job) {
       Haggle.resume(saved);
-      desk.haggle = desk.run(saved);
+      const { work: _work, ...state } = saved;
+      desk.haggle = desk.run(state);
 
       try {
         desk.haggle.reword();
@@ -101,18 +136,32 @@ export class Desk {
     return same(key, this.ownerKey);
   }
 
-  /** The owner is whoever holds the owner link's cookie, or anyone their host's own sign-in let through. */
-  async isOwner(request: Request): Promise<boolean> {
+  ownerCookie(): string {
+    const secure = this.self.startsWith("https://") ? "; Secure" : "";
+    return `${OWNER_COOKIE}=${this.ownerKey}; HttpOnly; SameSite=Lax; Path=/; Max-Age=1209600${secure}`;
+  }
+
+  issueCode() { return this.pairing.issue(); }
+
+  redeemCode(code: string) { return this.pairing.redeem(code); }
+
+  hasCookie(request: Request): boolean {
     const cookies = request.headers.get("cookie")?.split(/;\s*/) ?? [];
     const cookie = cookies.find((candidate) => candidate.startsWith(`${OWNER_COOKIE}=`))?.slice(OWNER_COOKIE.length + 1);
 
-    if (cookie !== undefined && this.isOwnerKey(cookie)) {
-      return true;
-    }
+    return cookie !== undefined && this.isOwnerKey(cookie);
+  }
+
+  /** The private host can vouch for this request, but cannot issue lasting credentials. */
+  async isOwner(request: Request): Promise<boolean> {
+    if (this.hasCookie(request)) return true;
 
     // Without our own cookie, a request that changes something must come from this very page.
     const own = request.method === "GET" || request.headers.get("origin") === new URL(this.self).origin;
 
+    // Only the throwaway loopback launcher sets this flag. Never issue a cookie
+    // or carry this access into a web or DIGITS desk, even with the same port.
+    if (this.offline && practicePort && process.env["HAGGLE_LOCAL_DEMO"] === "yes") return own;
     return own && process.env["HAGGLE_PRIVATE_ADDRESS"] === "yes" && (await this.hostGuards());
   }
 
@@ -140,78 +189,165 @@ export class Desk {
 
   async view(): Promise<View> {
     const status = { live: this.live, linked: this.signIn ? await this.signIn.linked() : true };
-
-    if (!this.haggle) {
-      return emptyView(status);
-    }
-
+    const before = this.haggle?.state.job.id ?? this.work?.id;
+    const posts = before ? await this.callboard.posts(before).catch(() => undefined) : [];
     const current = this.haggle;
-    const posts = await this.callboard.posts(current.state.job.id).catch((error: unknown) => {
-      console.error("Could not read the callers' board:", error);
+    const id = current?.state.job.id ?? this.work?.id;
+    const view = current ? viewOf(current, status) : emptyView(status);
+    const radio = !this.offline && !!(process.env["HAGGLE_MODEL_URL"] || process.env["ZEROROUTER_API_KEY"]);
+    return {
+      ...view, area: this.area, offline: this.offline, radio, revision: this.version,
+      plans: view.plans.map(p => ({ ...p, seal: this.seal(p.id) })),
+      ...(this.work ? { work: this.work } : {}),
+      posts: before === id ? posts ?? [] : [], boardUrl: CALLBOARD,
+      ...(this.storageFault ? { boardError: "Couldn’t save the desk. No more calls until it can save. Check disk access." }
+        : !posts || this.callboard.failed ? { boardError: "Board sync failed. Retry to update the crew’s plans." } : {}),
+    };
+  }
 
-      return undefined;
+  private seal(id: string) {
+    return digest([this.version, id, this.haggle?.state.direction?.id]);
+  }
+
+  reviewed(approvals: Approval[]) {
+    if (this.changing || this.storageFault || approvals.some(p => !p.seal || p.seal !== this.seal(p.id))) {
+      throw new NotAllowed("The desk changed. Review the latest numbers and call instructions.");
+    }
+    const active = this.active();
+    if (active.state.businesses.some(s => s.source?.startsWith("a search result"))) {
+      throw new NotAllowed("This older list contains an unverified number. Start a new search.");
+    }
+    return active;
+  }
+
+  /** Compare-and-set is synchronous. No awaited search, model tool or stale browser tab can swap in a new round. */
+  private async change(base: string, run: () => Promise<void>): Promise<View> {
+    if (this.changing || base !== this.version) throw new DeskError("This request changed. Check the latest version.");
+    if (this.haggle?.state.plans.some(p => p.state === "calling") || this.haggle?.queued.length) {
+      throw new DeskError("A call round is running. Hang up or wait for it to finish.");
+    }
+    this.changing = true;
+    try {
+      await run();
+      await this.commit();
+    } finally {
+      this.changing = false;
+    }
+    return this.view();
+  }
+
+  request(base: string, input: Turn, find: boolean) {
+    return this.change(base, async () => {
+      if (this.haggle || this.work?.phase === "shortlist") throw new DeskError("Use Edit request or start a new job first.");
+      const work = await this.callboard.crew.scope(input, this.work, this.area);
+      this.work = work;
+      if (work.draft.area) {
+        this.area = work.draft.area;
+        await this.place.write({ near: this.area });
+      }
+      if (!find || missing(work.draft).length) {
+        if (find) work.needsAnswer = true;
+        return;
+      }
+      work.phase = "researching";
+      await this.commit();
+      try {
+        const avoid = [process.env["HAGGLE_CALLBACK"] ?? "", PRACTICE_CALLBACK];
+        const evidence = await this.callboard.crew.search(work, async brief =>
+          this.offline ? practiceResearch(brief) : research({ search: searchWeb, read: readPage }, brief, avoid));
+        Object.assign(work, evidence);
+        work.phase = "shortlist";
+        await this.commit();
+        if (work.result?.shops.length && (this.offline || (this.live && await this.signIn?.linked()))) {
+          await this.prepareWork(work);
+        }
+      } catch (error) {
+        work.phase = work.result ? "shortlist" : "details";
+        work.warning = error instanceof DeskError || error instanceof NotAllowed ? error.message :
+          work.result ? "Your shortlist is saved. Check the call agent and try preparing the calls again." :
+            "The crew couldn’t finish research. Your request is saved. Retry or add a published main line.";
+      }
     });
+  }
 
-    return { ...viewOf(current, status), posts: posts ?? [], boardUrl: CALLBOARD,
-      ...(!posts || this.callboard.failed ? { boardError: "Board sync failed. Retry to update the crew’s plans." } : {}) };
+  prepare(base: string) {
+    return this.change(base, async () => {
+      if (this.haggle || this.work?.phase !== "shortlist") throw new DeskError("Find shops first.");
+      await this.prepareWork(this.work);
+    });
+  }
+
+  private async prepareWork(work: Work) {
+    const shops = work.result?.shops;
+    if (!shops?.length) throw new DeskError("Check the location or provide a published business main line.");
+    if (!this.live && !this.offline) throw new DeskError("Web research only. Configure the call agent for live calls.");
+    if (this.live && shops.some(s => s.evidence?.kind === "fixture")) throw new DeskError("Practice shops cannot receive real calls.");
+    const identity = await this.identity();
+    const state = Haggle.create({ id: work.id, ...scopeFor(work.draft), ...identity }, shops);
+    delete work.warning;
+    work.phase = "ready";
+    this.haggle = this.run(state);
+    this.callboard.update(this.haggle);
+  }
+
+  reset(base: string, edit: boolean) {
+    return this.change(base, async () => {
+      if (edit && (!this.work || this.haggle?.state.records.length)) throw new DeskError("Start a new request to change work that has already been quoted.");
+      const old = this.haggle?.state;
+      if (old) await new PrivateFile<Saved>(path.join(this.data, "past", old.job.id + ".json")).write(this.snapshot());
+      this.haggle = undefined;
+      this.work = edit && this.work ? {
+        id: randomUUID(), revision: randomUUID(), phase: "details", draft: this.work.draft,
+      } : undefined;
+      if (!edit && this.offline) {
+        this.area = "";
+        await this.place.write({ near: "" });
+      }
+      this.found.clear();
+    });
   }
 
   /** Looks for shops near the owner. The place they name is remembered, so they only say it once. */
   async findShops(what: string, named?: string): Promise<{ area: string; shops: Shop[] }> {
-    const place = new PrivateFile<{ near: string }>(path.join(this.data, "area.json"));
-    const near = named ?? (await place.read())?.near ?? process.env["HAGGLE_AREA"];
-
-    if (!near) {
-      throw new DeskError("Ask the owner which city they are in, then search again with it.");
+    if (this.offline) throw new DeskError("Use the offline practice request form.");
+    const area = named ?? this.area;
+    if (!area) throw new DeskError("Ask the owner which city they are in, then search again with it.");
+    if (!publicTerms(what) || !safeArea(area)) throw new DeskError("Use a service and town only.");
+    const result = await research({ search: searchWeb, read: readPage }, { area, terms: what, named: [] }, [process.env["HAGGLE_CALLBACK"] ?? ""]);
+    if (!result.shops.length && result.issue?.startsWith("Search")) throw new DeskError(result.issue);
+    const shops: Shop[] = result.shops.map(shop => ({
+      title: shop.name, phone: shop.phone, url: shop.url!, site: new URL(shop.url!).hostname.replace(/^www\./, ""),
+      onOwnPage: true, about: shop.evidence?.reason ?? "",
+    }));
+    this.found.clear();
+    this.lastSearch = Date.now();
+    for (const shop of shops) this.found.set(shop.phone, shop);
+    if (named && !this.haggle && !this.work) {
+      this.area = area;
+      await this.place.write({ near: area });
     }
-
-    let shops: Shop[];
-
-    try {
-      shops = await findShops({ search: searchWeb, read: readPage }, what, near);
-    } catch (error) {
-      console.error("Search failed:", error);
-
-      throw new DeskError("The web search is not working right now. Ask the owner to try again, or to name a shop and its number.");
-    }
-
-    for (const shop of shops) {
-      this.found.set(shop.phone, shop);
-    }
-
-    if (named && shops.length) {
-      await place.write({ near: named });
-    }
-
-    return { area: near, shops };
+    return { area, shops };
   }
 
   /** Puts a new job on the board. It dials nobody. `said` is what the owner typed in this chat. */
   async plan(input: HaggleInput, said = ""): Promise<View> {
-    if (this.haggle?.state.plans.some((plan) => plan.state === "calling")) {
-      throw new DeskError("A call is still going. Wait for it to finish before starting a new job.");
-    }
-
-    const { job, businesses } = jobFrom(input, await this.identity(), (phone) => {
-      const shop = this.found.get(phone);
-
-      if (shop) {
-        return { source: shop.onOwnPage ? `their own page, ${shop.site}` : `a search result for ${shop.site}`, url: shop.url };
+    if (this.haggle || this.work || !this.live) throw new DeskError("The owner must start a new request from the desk.");
+    return this.change(this.version, async () => {
+      const identity = await this.identity();
+      const { job, businesses } = jobFrom(input, identity, phone => {
+        const shop = this.found.get(phone);
+        if (shop?.onOwnPage && Date.now() - this.lastSearch < 30 * 60_000) {
+          return { source: `their own page, ${shop.site}`, url: shop.url };
+        }
+        return numbersIn(said).includes(phone) && /\b(?:published|main line|business number)\b/i.test(said) ? { source: "you, in the chat" } : undefined;
+      });
+      for (const business of businesses) {
+        const verified = this.found.get(business.phone);
+        if (verified) business.name = verified.title;
       }
-
-      return numbersIn(said).includes(phone) ? { source: "you, in the chat" } : undefined;
+      this.haggle = this.run(Haggle.create(job, businesses));
+      this.callboard.update(this.haggle);
     });
-    const state = Haggle.create(job, businesses);
-
-    if (this.haggle) {
-      const old = this.haggle.state;
-      await new PrivateFile<State>(path.join(this.data, "past", `${old.job.id}.json`)).write(old);
-    }
-
-    this.haggle = this.run(state);
-    this.save(state);
-
-    return this.view();
   }
 
   /** Who the calls are for, and where shops can call back: the owner's own line unless they set another. */
@@ -220,7 +356,7 @@ export class Desk {
     const callback = process.env["HAGGLE_CALLBACK"];
 
     if (!this.phone) {
-      return { caller: caller ?? "Lucas Arango", callback: callback ?? PRACTICE_CALLBACK };
+      return { caller: "Sam", callback: PRACTICE_CALLBACK };
     }
 
     if (!caller) {
@@ -238,6 +374,7 @@ export class Desk {
 
   /** The running haggle. Only the board's buttons use this, never a tool. */
   active(): Haggle {
+    if (this.changing) throw new DeskError("The request is changing. Check the desk again.");
     if (!this.haggle) {
       throw new DeskError("There is no job on the board yet.");
     }
@@ -246,15 +383,41 @@ export class Desk {
   }
 
   private run(state: State): Haggle {
-    return new Haggle(state, this.caller, { changed: (next) => this.save(next) });
+    return new Haggle(state, this.caller, {
+      changed: next => {
+        if (this.haggle?.state !== next) return;
+        this.callboard.update(this.haggle);
+        this.save();
+      },
+      beforeDial: async plan => {
+        await this.writing;
+        if (this.storageFault || this.haggle?.state !== state) throw new DeskError("Could not save this call. Nothing was dialed.");
+        if (this.work) await this.callboard.crew.takeCall(this.work, state, plan);
+      },
+    });
   }
 
-  private save(state: State): void {
-    if (this.haggle?.state === state) this.callboard.update(this.haggle);
-    const copy = structuredClone(state);
-    this.writing = this.writing
-      .then(() => this.board.write(copy))
-      .catch((error: unknown) => console.error("Could not save the board:", error));
+  private snapshot(): Saved {
+    return structuredClone({ ...this.haggle?.state, ...(this.work ? { work: this.work } : {}) }) as Saved;
+  }
+
+  private save() {
+    this.version = randomUUID();
+    const copy = this.snapshot();
+    this.writing = this.writing.then(() => this.board.write(copy)).then(
+      () => { this.storageFault = false; },
+      () => { this.storageFault = true; },
+    );
+  }
+
+  async flush() {
+    await this.writing;
+    if (this.storageFault) throw new DeskError("The desk couldn’t save. Check the data directory.");
+  }
+
+  private async commit() {
+    this.save();
+    await this.flush();
   }
 }
 

@@ -1,5 +1,6 @@
 import { callFields, sections } from "./brief.ts";
 import { PRACTICE_CALLBACK } from "./practice.ts";
+import { checkBusiness } from "./plan.ts";
 import type { Business, Caller, CallPlan, CallResult, Job, Line } from "./types.ts";
 
 interface CallLog {
@@ -74,10 +75,14 @@ export class DigitsCaller implements Caller {
     throw new Error("DIGITS is still unavailable or busy. No new call was placed.");
   }
 
-  async call(plan: CallPlan, business: Business, onLine: (line: Line) => void, job: Pick<Job, "line" | "callback">, signal?: AbortSignal, progress?: (message?: string) => void): Promise<CallResult> {
+  async call(plan: CallPlan, business: Business, onLine: (line: Line, index?: number) => void, job: Pick<Job, "line" | "callback">, signal?: AbortSignal, progress?: (message?: string) => void): Promise<CallResult> {
     // A practice job has the made-up callback number and no line, and must never reach a real shop.
-    if (!job.line || job.callback === PRACTICE_CALLBACK) {
+    if (!job.line || job.callback === PRACTICE_CALLBACK || business.evidence?.kind === "fixture") {
       throw new Error("This job was planned for practice. Plan it again for real calls.");
+    }
+    checkBusiness(business);
+    if (plan.phone !== business.phone || business.phone === job.callback || business.phone === job.line) {
+      throw new Error("Check the shop’s main line and review the call again.");
     }
 
     if (signal?.aborted) {
@@ -133,7 +138,7 @@ export class DigitsCaller implements Caller {
     };
     signal?.addEventListener("abort", stop, { once: true });
 
-    let shown = 0;
+    let shown: Line[] = [];
     let misses = 0;
 
     for (;;) {
@@ -158,11 +163,13 @@ export class DigitsCaller implements Caller {
 
       const lines = log.transcripts.map(toLine);
 
-      for (const line of lines.slice(shown)) {
-        onLine(line);
+      // A turn can start with just "Thank you for" and grow for several polls.
+      // Replace that turn in place so the live display catches up before hangup.
+      for (const [index, line] of lines.entries()) {
+        const old = shown[index];
+        if (line.speaker !== old?.speaker || line.text !== old.text) onLine(line, index);
       }
-
-      shown = Math.max(shown, lines.length);
+      shown = lines;
 
       if (log.completed) {
         signal?.removeEventListener("abort", stop);

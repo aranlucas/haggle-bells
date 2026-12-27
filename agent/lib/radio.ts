@@ -1,0 +1,58 @@
+import { FORESTER_SPECS, hasRearDiscs, missing } from "../../src/intake.ts";
+import { dollars } from "../../src/money.ts";
+import type { View } from "../../src/view.ts";
+import { scopeSummary } from "../../src/workshop.ts";
+
+/** Repeat the desk's optional arithmetic without giving the calculated amount to a caller. */
+export function estimates(view: View) {
+  return (view.comparison?.scenarios ?? []).map(({ label, amounts }) => ({
+    option: label,
+    calculations: amounts.flatMap(({ businessId, additional, words }) => {
+      const quote = view.quotes.find(q => q.businessId === businessId);
+      if (!quote?.usable || quote.total === undefined) return [];
+      return [{
+        shop: quote.name, common_total: dollars(quote.total), add: dollars(additional),
+        calculated_estimate: dollars(quote.total + additional), evidence_for_addition: words,
+      }];
+    }),
+  }));
+}
+
+/** Use the same status for chat intake and later questions. Keep approval data off the radio. */
+export function requestStatus(view: View) {
+  const { work, live, offline, linked } = view;
+  const mode = offline ? "practice" : live ? "calling available with approval" : "web research only";
+  if (!work) return { mode };
+
+  const { draft, result, phase } = work;
+  const needed = missing(draft);
+  const status = {
+    mode,
+    phase,
+    request: scopeSummary(draft),
+    ...(draft.corrected ? { interpreted_vehicle: draft.vehicle } : {}),
+    ...(work.warning ? { warning: work.warning } : {}),
+  };
+  if (needed.length) {
+    return {
+      ...status,
+      needed,
+      ...(hasRearDiscs(draft) && !draft.rotors ? {
+        brake_note: "The US 2020 Subaru Forester has rear disc brakes. If unsure, ask how the shop checks the rotors, any inspection fee and the added cost only if needed. Pads alone and rotors included or priced separately are also options.",
+        source: FORESTER_SPECS,
+      } : {}),
+      next: "Ask for only the missing details together. The owner can reply here or use the form.",
+    };
+  }
+
+  if (!result) return { ...status, next: phase === "researching" ? "Research is in progress." : "Review the request and find shops from the form." };
+  const shops = result.shops.map(shop => ({ name: shop.name, source: shop.url ?? shop.source }));
+  let next = "No matching businesses. Edit the search area or add a published main line on the desk.";
+  if (shops.length) {
+    if (phase === "ready") next = "Read the board for calls and quotes. Each new call requires the owner's approval.";
+    else if (!live) next = "Web research only. The shortlist is saved. Calling is disabled.";
+    else if (!linked) next = "Sign in to the call agent on the desk to review plans.";
+    else next = "Review the shortlist and prepare calls on the desk.";
+  }
+  return { ...status, shops, ...(result.issue ? { issue: result.issue } : {}), next };
+}

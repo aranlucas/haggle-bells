@@ -1,7 +1,27 @@
-#!/bin/sh
-# Starts Haggle Bells as a Sprite service.
-# If Next was killed outright, its agent can outlive it and keep the port, so the restart would fail.
-# There must only ever be one agent, so any leftover goes first.
-cd "$(dirname "$0")" || exit 1
-pkill -KILL -f "[.]output/server/" && sleep 1
+#!/usr/bin/env bash
+set -euo pipefail
+cd -P "$(dirname "$0")"
+export HAGGLE_DATA="${HAGGLE_DATA:-$PWD/.data}"
+if [[ -L current ]]; then exec ./current/sprite-start.sh; fi
+
+# An interrupted Next process can leave its own Eve listener behind. Only
+# clean up the listener for this desk. Other services may also use Eve.
+for pid in $(pgrep -u "$UID" -f '/[.]output/server/index[.]mjs$' || true); do
+  if grep -Fzxq "HAGGLE_DATA=$HAGGLE_DATA" "/proc/$pid/environ" 2>/dev/null; then
+    kill -TERM "$pid" 2>/dev/null || true
+    for _ in {1..25}; do kill -0 "$pid" 2>/dev/null || break; sleep .1; done
+    if grep -Fzxq "HAGGLE_DATA=$HAGGLE_DATA" "/proc/$pid/environ" 2>/dev/null; then
+      kill -KILL "$pid" 2>/dev/null || true
+    fi
+  fi
+done
+
+if [[ -f .deployed-commit ]]; then
+  HAGGLE_RELEASE=$(<.deployed-commit)
+  export HAGGLE_RELEASE
+fi
+if [[ -f .eve-port ]]; then
+  EVE_NEXT_PRODUCTION_PORT=$(<.eve-port)
+  export EVE_NEXT_PRODUCTION_PORT
+fi
 exec node_modules/.bin/next start -H 0.0.0.0 -p "${PORT:-8080}"

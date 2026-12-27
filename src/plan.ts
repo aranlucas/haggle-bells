@@ -1,13 +1,16 @@
 import { callFields, sections } from "./brief.ts";
+import { parsePhoneNumberFromString } from "libphonenumber-js/min";
 import { amountsIn, dollars } from "./money.ts";
 import { comparable } from "./quote.ts";
 import type { Business, CallPlan, Job, Leverage, Quote } from "./types.ts";
 
 export class PlanError extends Error {}
 
+const disclosure = (job: Job) => `Hi, I’m calling for ${firstName(job)}. This call is recorded in a transcript.`;
+
 const rules = (name: string) => [
-  `Go straight to the question. If anyone asks who you are, or whether you are a person, a bot or an AI, say plainly: "I'm an AI assistant calling for ${name}." Never claim or hint that you are a person, or that you are ${name}.`,
-  "If they ask whether the call is recorded or noted, say that a written record of it is kept. If they object to that or to talking with an AI, thank them and end the call.",
+  `Tell each new person who the call is for and that the call is recorded in a transcript before asking for prices. If anyone asks who you are, or whether you are a person, a bot or an AI, say plainly: "I'm an AI assistant calling for ${name}." Never claim or hint that you are a person, or that you are ${name}.`,
+  "If they object to a written record, a recording or talking with an AI, thank them and end the call immediately. Do not leave voicemail, navigate unrelated services, or ask for personal details.",
   "Tell the truth. Mention another price only in the exact words given below, and if none are given say you have no other price to share. Never invent a quote, a deadline, a rival or a reason.",
   "Never agree to a price, a booking, a deposit or terms. If they offer to book, say the owner decides and will call back.",
   "Never share a budget, an address, a card or anything not written here. If asked for a budget, say you were not given one to share.",
@@ -25,6 +28,10 @@ export function checkBusiness(business: Business): void {
 
   if (/^\+1900|^\+1\d{3}976/.test(business.phone)) {
     throw new PlanError(`${business.name}: that is a paid number.`);
+  }
+  const parsed = parsePhoneNumberFromString(business.phone);
+  if (!parsed?.isValid() || parsed.country !== "US" || /^\+1(?:[2-9]11|\d{3}[2-9]11|8(?:00|33|44|55|66|77|88)|500)/.test(business.phone)) {
+    throw new PlanError(`${business.name}: use a local US business main line.`);
   }
 
   if (business.line !== "business_main") {
@@ -102,6 +109,7 @@ export function planQuote(job: Job, business: Business, id: string): CallPlan {
 
   return sealed(job, {
     id,
+    phone: business.phone,
     businessId: business.id,
     kind: "quote",
     brief: {
@@ -109,20 +117,27 @@ export function planQuote(job: Job, business: Business, id: string): CallPlan {
         "What is the total with all fees and tax, the base price and each individual fee?",
         ...job.scope.map((s) => `Does the total include ${s.label}?`),
         ...(job.extras?.length ? [`What would each of these cost separately: ${job.extras.map((e) => e.label).join("; ")}?`] : []),
+        ...(job.extras?.some(item => item.key === "inspection") ? [
+          "How do you check if the rotors need replacing? Is the inspection included, charged separately or credited toward repairs?",
+          "For both rotors only if needed, what would you add to the pads total, including labor, fees and tax?",
+        ] : []),
         "What is the earliest availability?",
       ],
       facts: [`The requested work is ${job.request}.`],
     },
     permissions: permissions("Ask for itemized pricing, inclusions, optional prices and availability."),
-    opening: `Could I get a price for ${job.request}?`,
+    opening: `${disclosure(job)} May I get a price for ${job.request}?`,
     task: [
-      `Get a price from ${business.name} for ${job.request}.`,
-      "If a receptionist or automated menu answers, ask for a live person who can quote this work. If offered voicemail, ask once for another available estimator or the front desk. Wait through transfers and repeat the question to the person who answers. If nobody is available, record the best time to call back and end. Never treat a transfer or voicemail as a quote.",
+      `Get a price from the business for ${job.request}.`,
+      "If a receptionist or automated menu answers, ask for a live person who can quote this work. If offered voicemail, ask once for another available estimator or reception. Wait through transfers and repeat the question to the person who answers. If nobody is available, record the best time to call back and end. Never treat a transfer or voicemail as a quote.",
       "Ask one short question at a time. Get the all-in price first. If they give a range, ask whether they can give a firm total for the specified work. Never guess a missing price.",
       ...(job.extras?.length
-        ? [`Record these separate prices in their words:\n${list(job.extras.map((extra) => `${extra.label} (record as price_${extra.key})`))}`]
+        ? [`Keep these optional prices OUT of the common total. Ask for them separately and record each in their words:\n${list(job.extras.map((extra) => `${extra.label} (record as price_${extra.key})`))}`]
         : []),
       `Record total_price, base_price, fees and earliest_time only as they say them. Record ${job.scope.map((s) => `includes_${s.key}`).join(", ")} as "yes" or "no".`,
+      ...(job.extras?.some(item => item.key === "inspection") ? [
+        "Rotor condition is unknown. Never say they need replacing. Keep any required inspection charge in the full pads total. Record the inspection policy and fee verbatim as price_inspection and only the incremental cost for rotors as price_rotors. If a quote depends on an inspection, record the condition and leave total_price blank.",
+      ] : []),
       "Read the total back once and wait for them to confirm it.",
       `Rules:\n${list([...rules(firstName(job)), callbackRule(job)])}`,
     ].join("\n\n"),
@@ -146,6 +161,7 @@ export function planBargain(job: Job, business: Business, quote: Quote, quotes: 
 
   return sealed(job, {
     id,
+    phone: business.phone,
     businessId: business.id,
     kind: "bargain",
     brief: {
@@ -157,9 +173,11 @@ export function planBargain(job: Job, business: Business, quote: Quote, quotes: 
       ],
     },
     permissions: permissions("Clarify the quote and ask once for a better price as instructed."),
-    opening: `I'm calling back about ${job.request}.${theirs} Do you have a minute?`,
+    opening: `${disclosure(job)} I'm calling back about ${job.request}.${theirs} Do you have a minute?`,
     task: [
-      `Call ${business.name} back about their quote for ${job.request}.`,
+      `Call the business back about their quote for ${job.request}.`,
+      `Keep the same scope: ${job.scope.map(s => s.label).join(", ")}.`,
+      ...(job.extras?.length ? [`Keep separate and out of the total: ${job.extras.map(e => e.label).join(", ")}.`] : []),
       ...(asks.length ? ["Clear up the outstanding questions before asking for a better price."] : []),
       leverage
         ? `Then say exactly this: "${leverage.claim}" Ask if they can match or beat it. Do not name the other company.`

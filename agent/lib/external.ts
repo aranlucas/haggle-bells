@@ -1,6 +1,6 @@
 import { createOpenAICompatible } from "@ai-sdk/openai-compatible";
 import { generateText } from "ai";
-import { searchRequest } from "../../mcp/search.ts";
+import { publicSearchQuery, searchRequest } from "../../mcp/search.ts";
 import type { Hit } from "../../src/shops.ts";
 
 /**
@@ -42,64 +42,24 @@ export const callAgentFetch: typeof fetch = (input, init) => fetch(input, init);
 
 /** Searches the web with ZeroRouter: directly where its key is set, or else through the connector that holds the key. */
 export async function searchWeb(query: string): Promise<Hit[]> {
-  const { url, headers } = chatKey || !gatewayUrl ? searchRequest() : { url: `${gatewayUrl}/search`, headers: {} };
+  const { url, headers } = searchRequest();
   const response = await fetch(url, {
-    method: "POST",
+    method: "POST", redirect: "error",
     headers: { "Content-Type": "application/json", ...headers },
-    body: JSON.stringify({ query, max_results: 10 }),
-    signal: AbortSignal.timeout(20_000),
+    body: JSON.stringify({ query: publicSearchQuery(query), max_results: 10 }),
+    signal: AbortSignal.timeout(11_000),
   });
 
   if (!response.ok) {
     throw new Error(`The web search answered ${response.status}.`);
   }
 
-  return ((await response.json()) as { results?: Hit[] }).results ?? [];
+  const data = await response.json() as { results?: Hit[] };
+  if (!Array.isArray(data.results)) throw new Error("Invalid search response.");
+  return data.results;
 }
 
-const PAGE_LIMIT = 1_500_000;
-
-/** Reads one public web page. An address from a search result must never reach anything private. */
-export async function readPage(url: string): Promise<string | undefined> {
-  let next = new URL(url);
-
-  for (let hops = 0; hops < 4; hops += 1) {
-    if (next.protocol !== "https:" || next.port || !/^[a-z0-9-]+(\.[a-z0-9-]+)*\.[a-z]{2,}$/i.test(next.hostname) || /\.(internal|local|localhost|test|home|lan)$/i.test(next.hostname)) {
-      return undefined;
-    }
-
-    const response = await fetch(next, {
-      redirect: "manual",
-      headers: { Accept: "text/html", "User-Agent": "HaggleBells/0.1 (reads a shop's phone number)" },
-      signal: AbortSignal.timeout(8_000),
-    });
-    const location = response.headers.get("location");
-
-    if (response.status >= 300 && response.status < 400 && location) {
-      next = new URL(location, next);
-      continue;
-    }
-
-    if (!response.ok || !response.headers.get("content-type")?.includes("html") || !response.body) {
-      return undefined;
-    }
-
-    const decoder = new TextDecoder();
-    let html = "";
-
-    for await (const chunk of response.body) {
-      html += decoder.decode(chunk, { stream: true });
-
-      if (html.length > PAGE_LIMIT) {
-        break;
-      }
-    }
-
-    return html;
-  }
-
-  return undefined;
-}
+export { readPage } from "./page.ts";
 
 /** A crew member answers in the private thread. This model has no tools. */
 export async function answerNote(context: string): Promise<string> {

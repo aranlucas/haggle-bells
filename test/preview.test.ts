@@ -1,0 +1,100 @@
+import assert from "node:assert/strict";
+import { execFile } from "node:child_process";
+import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { createRequire } from "node:module";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { test } from "node:test";
+import { promisify } from "node:util";
+import { SAMPLE } from "../src/intake.ts";
+
+const { JSDOM, VirtualConsole } = createRequire(import.meta.url)("jsdom");
+
+// Exercise the actual file judges receive, including its bundled assets and approval controls.
+test("the one-file demo takes an uncertain driver from a blank request to a saved practice quote", async t => {
+  const out = await mkdtemp(join(tmpdir(), "bells-preview-"));
+  t.after(() => rm(out, { recursive: true, force: true }));
+  await promisify(execFile)(process.execPath, ["web/build.mjs", out]);
+  const html = await readFile(join(out, "index.html"), "utf8");
+  assert.match(html, /default-src 'none'/);
+  const errors: Error[] = [];
+  const { window }: { window: Window & typeof globalThis } = new JSDOM(html, {
+    runScripts: "dangerously", // Only our own build. No external resources or phone client.
+    url: "file:///index.html",
+    virtualConsole: new VirtualConsole().on("jsdomError", (error: Error) => errors.push(error)),
+    beforeParse(win: Window) {
+      // jsdom doesn't enforce the page's CSP. Catch even a library probing
+      // whether code generation is allowed and swallowing the exception.
+      const blocked = () => {
+        const error = new Error("Offline practice attempted dynamic code generation");
+        errors.push(error);
+        throw error;
+      };
+      Object.assign(win, {
+        Function: new Proxy((win as typeof window).Function, { construct: blocked, apply: blocked }),
+        scrollTo() {}, structuredClone,
+        fetch() {
+          const error = new Error("Offline practice requested the network");
+          errors.push(error);
+          throw error;
+        },
+      });
+    },
+  });
+  t.after(() => window.close());
+  const doc = window.document;
+  const root = doc.querySelector("#root")!;
+  const urls = [...doc.querySelector("style")!.textContent.matchAll(/url\(["']?([^"')]+)/g)];
+  assert.ok(urls.length && urls.every(match => match[1]!.startsWith("data:")), "embed artwork and fonts in the page");
+  const button = (name: RegExp) => Array.from(doc.querySelectorAll("button")).find(el =>
+    name.test((el.getAttribute("aria-label") || el.textContent).trim()));
+  async function press(name: RegExp) {
+    await t.waitFor(() => assert.ok(button(name)?.matches(":enabled"), "Expected button " + name), { timeout: 5_000, interval: 20 });
+    button(name)!.click();
+  }
+  const shows = (pattern: RegExp) => t.waitFor(() => assert.match(root.textContent, pattern),
+    { timeout: 15_000, interval: 20 });
+
+  await press(/^Check my request/);
+  await shows(/Describe a job/);
+  await press(/Try the Subaru example/);
+  await t.waitFor(() => assert.equal(doc.querySelector<HTMLTextAreaElement>("#need")?.value, SAMPLE));
+  assert.equal(doc.querySelector('[role="alert"]'), null);
+  await press(/^Check my request/);
+  await shows(/2020 Subaru Forester/);
+  assert.match(root.textContent, /rear discs/);
+  assert.equal(button(/Run .*calls/), undefined);
+
+  const reply = doc.querySelector<HTMLInputElement>("#answer")!;
+  // Use the native setter so React receives an edit from outside its controlled input.
+  const set = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, "value")!.set!;
+  set.call(reply, "98115, installed. I’m not sure if I need rotors.");
+  reply.dispatchEvent(new window.Event("input", { bubbles: true }));
+  await shows(/any inspection fee/);
+  await press(/^Find shops/);
+  await shows(/Review 3 practice calls/);
+  assert.match(root.textContent, /98115/);
+  assert.equal(button(/Pick .* at /), undefined);
+  await press(/^Run 3 practice calls/);
+  await shows(/Sleigh Stoppers leads at \$315/);
+  assert.match(root.textContent, /\$30 unexplained/);
+  assert.match(root.textContent, /Practice · Fictional prices/);
+  assert.doesNotMatch(root.textContent, /Live call results/);
+  assert.equal(button(/Pick The Grinding Grinch/), undefined);
+
+  await press(/^Review price match$/);
+  await shows(/Another company quoted \$315/);
+  assert.match(root.textContent, /Fictional practice offer/);
+  assert.doesNotMatch(root.textContent, /leads at \$305/);
+  await press(/^Run practice callback/);
+  await shows(/Brake Dancers leads at \$305/);
+  await press(/What if I need rotors/);
+  await shows(/Sleigh Stoppers · \$455 calculated/);
+  assert.match(root.textContent, /\$465/);
+  assert.equal(button(/Pick .* at |Review price match/), undefined);
+  await press(/^Common total/);
+  await press(/^Pick Brake Dancers at \$305/);
+  await shows(/You picked Brake Dancers/);
+  assert.match(root.textContent, /Nothing was booked or purchased/);
+  assert.deepEqual(errors, []);
+});

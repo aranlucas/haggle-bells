@@ -1,3 +1,5 @@
+import { searchToken } from "../../../mcp/local.ts";
+import { same } from "../../../src/signin.ts";
 import { createSearchMcpServer } from "../../../mcp/search.ts";
 import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js";
 
@@ -14,6 +16,12 @@ function jsonRpcError(status: number, code: number, message: string, headers: Re
 async function handle(request: Request): Promise<Response> {
   if (request.method !== "POST") {
     return jsonRpcError(405, -32000, "Method not allowed.", { allow: "POST" });
+  }
+
+  const local = request.headers.get("x-haggle-search");
+  const expected = local ? await searchToken() : undefined;
+  if (!expected || !local || !same(expected, local) || process.env["HAGGLE_PRACTICE"] === "yes") {
+    return jsonRpcError(403, -32000, "Use the signed-in workshop to search.");
   }
 
   let body: unknown;

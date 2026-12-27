@@ -33,6 +33,13 @@ export interface Business {
   source?: string;
   /** The page it was found on, if it was found on the web. */
   url?: string;
+  /** Who vouched for this line and why. Display only, never passed into a script. */
+  evidence?: {
+    kind: "website" | "owner" | "fixture";
+    reason: string;
+    excerpt?: string;
+    checkedAt?: string;
+  };
 }
 
 export interface Line { speaker: "agent" | "business"; text: string }
@@ -53,6 +60,9 @@ export interface Quote {
   problems: Problem[];
   /** The business's own words that back the total. */
   proof?: string;
+  /** Verbatim business-side evidence, never availability inferred from a calendar. */
+  availability?: string;
+  detail?: string;
   heardAt: string;
 }
 
@@ -61,6 +71,7 @@ export interface Leverage { cents: Cents; fromBusinessId: string; claim: string 
 
 export interface CallPlan extends CallFields {
   id: string;
+  phone: string;
   businessId: string;
   kind: "quote" | "bargain";
   opening: string;
@@ -86,5 +97,5 @@ export interface CallResult {
 
 export interface Caller {
   /** `signal` aborts when the owner hangs up. The caller ends the call and still returns or throws. */
-  call(plan: CallPlan, business: Business, onLine: (line: Line) => void, job: Job, signal?: AbortSignal, progress?: (message?: string) => void): Promise<CallResult>;
+  call(plan: CallPlan, business: Business, onLine: (line: Line, index?: number) => void, job: Job, signal?: AbortSignal, progress?: (message?: string) => void): Promise<CallResult>;
 }
