@@ -137,6 +137,7 @@ async function start(): Promise<void> {
       FAKE_WORLD: `http://127.0.0.1:${(server.address() as AddressInfo).port}`,
       HAGGLE_URL: SELF, HAGGLE_GATEWAY: GATEWAY, HAGGLE_CALLER: "Lucas Arango", HAGGLE_DATA: path.join(directory, "data"), HAGGLE_PRIVATE_ADDRESS: "yes",
       HAGGLE_SEARCH_MCP_URL: search.url,
+      HAGGLE_RELEASE: "a".repeat(40),
     },
     detached: true,
   });
@@ -263,6 +264,7 @@ test("a guest can start a private rehearsal, only a paired device can read or ac
   const guest = await get("/session", {});
   assert.equal(guest.status, 200);
   assert.equal(guest.headers.get("cache-control"), "no-store");
+  assert.equal(guest.headers.get("x-haggle-release"), "a".repeat(40));
   assert.deepEqual(await guest.json(), { guest: true });
   assert.equal(guest.headers.has("set-cookie"), false);
   assert.equal((await browser({ action: "issue" })).status, 401);

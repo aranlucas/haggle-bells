@@ -47,7 +47,9 @@ Open `HAGGLE_URL`. A signed-in browser sees the current desk. Everyone else can 
 
 Use a dedicated, private Sprite. Install Node 24+, copy the checkout, run `npm ci` and configure its service environment. Set up a **Sprites Custom API connector** for the OpenAI-compatible ZeroRouter API. Point `HAGGLE_MODEL_URL` at the connector’s base ending in `/v1`. The connector adds the upstream credential outside the Sprite. With no local key the same connector needs to accept `POST /v1/search`. With `ZEROROUTER_API_KEY` set, search goes straight to ZeroRouter and chat can still use the connector. Use the web-only settings above to verify research first.
 
-Set `HAGGLE_URL` to the exact private HTTPS origin, `PORT=8080` and `HAGGLE_DATA` to an owner-only persistent directory. Run `npm run build` with the service environment, then use `./sprite-start.sh` as the service on port 8080. The launcher clears a leftover Eve process after an interrupted run. Use one process per desk. If setting `EVE_NEXT_PRODUCTION_PORT`, use the same value at build and runtime.
+Set `HAGGLE_URL` to the exact private HTTPS origin, `PORT=8080` and `HAGGLE_DATA` to an owner-only persistent directory. Run `npm run build` with the service environment, then use `./sprite-start.sh` as the service on port 8080. The launcher clears a leftover Eve process for this desk after an interrupted run. Use one process per desk. If setting `EVE_NEXT_PRODUCTION_PORT`, use the same value at build and runtime.
+
+For ongoing releases, see [automatic private Sprite deployments](docs/deploy.md). A push to `main` runs the tests, builds in a separate directory and checks the replacement before it takes over. The service keeps its existing sign-in settings, connector and data.
 
 | Setting | What it controls |
 | --- | --- |

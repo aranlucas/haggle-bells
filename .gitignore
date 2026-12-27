@@ -10,3 +10,8 @@ dist-preview
 *.tsbuildinfo
 next-env.d.ts
 *.local.json
+.deployed-commit
+.eve-port
+.release.lock
+/current
+/previous

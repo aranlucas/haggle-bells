@@ -129,8 +129,11 @@ export default defineChannel({
     GET("/eve/v1/board/session", (request) =>
       answer(async () => {
         const at = await desk();
-        if (!(await at.isOwner(request))) return Response.json({ guest: true }, { headers: HEADERS });
-        return Response.json({ view: await at.view(), canPair: at.hasCookie(request) }, { headers: HEADERS });
+        const headers = new Headers(HEADERS);
+        const release = process.env["HAGGLE_RELEASE"];
+        if (release && /^[a-f0-9]{40}$/.test(release)) headers.set("X-Haggle-Release", release);
+        if (!(await at.isOwner(request))) return Response.json({ guest: true }, { headers });
+        return Response.json({ view: await at.view(), canPair: at.hasCookie(request) }, { headers });
       }),
     ),
     POST("/eve/v1/board/browser", (request) =>
