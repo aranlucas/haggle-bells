@@ -14,5 +14,6 @@ next-env.d.ts
 .deployed-commit
 .eve-port
 .release.lock
+.publish-demo
 /current
 /previous

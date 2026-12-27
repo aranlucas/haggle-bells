@@ -1,4 +1,4 @@
-name: Verify and deploy Haggle Bells
+name: Verify Haggle Bells
 
 on:
   # Normal merges go directly to the Sprite's signed push service.
@@ -26,50 +26,4 @@ jobs:
       - run: npm run check
       - run: npm run build
       - run: npm run build:preview
-
-  deploy:
-    needs: verify
-    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && vars.HAGGLE_SPRITE != ''
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    environment: sprite-production
-    concurrency:
-      group: private-sprite-production
-      cancel-in-progress: false
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - name: Install the verified Fly CLI
-        run: |
-          set -euo pipefail
-          cd "$RUNNER_TEMP"
-          curl -fsSL --retry 3 -o flyctl.tgz https://github.com/superfly/flyctl/releases/download/v0.5.39/flyctl_0.5.39_Linux_x86_64.tar.gz
-          echo '0c279dccc5404d74b7e23f917c63f7bd428fe66af7530bfb9bf47a84c5be5761  flyctl.tgz' | sha256sum -c -
-          tar -xzf flyctl.tgz flyctl
-      - name: Confirm this is still the tip of main
-        id: tip
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          tip=$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)
-          if [[ "$tip" == "$GITHUB_SHA" ]]; then
-            echo 'current=yes' >> "$GITHUB_OUTPUT"
-          else
-            echo "A newer merge is on main. Skipping this release."
-          fi
-      - name: Build, switch and check the private Sprite
-        if: steps.tip.outputs.current == 'yes'
-        env:
-          SPRITE_TOKEN: ${{ secrets.HAGGLE_SPRITE_TOKEN }}
-          SPRITE: ${{ vars.HAGGLE_SPRITE }}
-        run: |
-          set -euo pipefail
-          : "${SPRITE_TOKEN:?Configure the production environment secret first}"
-          "$RUNNER_TEMP/flyctl" sprites info -s "$SPRITE" --json |
-            jq -e '.url_settings.auth == "sprite"' >/dev/null
-          git archive --format=tar.gz "$GITHUB_SHA" agent app mcp public src web \
-            next.config.ts tsconfig.json package.json package-lock.json sprite-start.sh |
-            "$RUNNER_TEMP/flyctl" sprites exec -s "$SPRITE" --stdin --no-port-forward --timeout 10m -- \
-              bash -c "$(cat scripts/deploy-sprite.sh)" haggle-deploy "$GITHUB_SHA"
+      - run: npm run build:demo

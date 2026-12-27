@@ -57,7 +57,7 @@ When at least two candidate pages remain, Holly sends the public service and are
 
 Set `HAGGLE_URL` to the exact private HTTPS origin, `PORT=8080` and `HAGGLE_DATA` to an owner-only persistent directory. Run `npm run build` with the service environment, then use `./sprite-start.sh` as the service on port 8080. The launcher clears a leftover Eve process for this desk after an interrupted run. Use one process per desk. If setting `EVE_NEXT_PRODUCTION_PORT`, use the same value at build and runtime.
 
-For ongoing releases, see [automatic private Sprite deployments](docs/deploy.md). A push to `main` runs the tests, builds in a separate directory and checks the replacement before it takes over. The service keeps its existing sign-in settings, connector and data.
+Every merge to `main` [releases Practice and Live together](docs/deploy.md) on the same Sprite. A signed push starts a clean build and test run. The Sprite checks both services and rolls back if either fails. Live keeps its sign-in settings, connectors and data.
 
 | Setting | What it controls |
 | --- | --- |

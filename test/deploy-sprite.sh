@@ -1,11 +1,13 @@
 #!/usr/bin/env bash
-# Linux integration test. Fake the two command-line services, build and HTTP
-# responses in a temporary home. No Fly login, real server or owner data.
+# Linux integration test. Fake Fly and the private desk in a temporary home.
+# Probe the actual staged Practice server on loopback, with fictional data.
 set -euo pipefail
 work=$(mktemp -d)
 trap 'rm -rf -- "$work"' EXIT
 root="$work/haggle-bells"
-mkdir -p "$work/bin" "$root/.data" "$work/files"
+mkdir -p "$work/bin" "$root/.data" "$work/files/scripts"
+cp scripts/serve-demo.mjs "$work/files/scripts"
+ln -s "$(command -v curl)" "$work/bin/realcurl"
 cp sprite-start.sh "$work/files"
 echo '{}' >"$work/files/package-lock.json"
 tar -czf "$work/code.tgz" -C "$work/files" .
@@ -17,6 +19,7 @@ echo 'private state' >"$root/.data/sentinel"
 first=$(printf '%040d' 1)
 second=$(printf '%040d' 2)
 third=$(printf '%040d' 3)
+fourth=$(printf '%040d' 4)
 
 cat >"$work/bin/sprite-env" <<'SH'
 #!/usr/bin/env bash
@@ -27,6 +30,16 @@ case "$*" in
     exposure=authenticated
     [[ ! -f "$HOME/public" ]] || exposure=public
     echo "{\"service\":{\"exposure\":\"$exposure\",\"desired_state\":\"running\",\"endpoint\":{\"port\":8080},\"process\":{\"cwd\":\"$dir\",\"shell\":\"$dir/sprite-start.sh\",\"env\":{\"HAGGLE_DATA\":\"$dir/.data\",\"HAGGLE_PRIVATE_ADDRESS\":\"yes\",\"HAGGLE_URL\":\"https://desk.example\",\"HAGGLE_MODEL_URL\":\"https://gateway.example\"}}}}"
+    ;;
+  "services get demo")
+    origin=https://desk.example
+    [[ ! -f "$HOME/wrong-login" ]] || origin=https://other.example
+    jq -n --arg origin "$origin" --arg cwd "$dir/current/dist-demo" '
+      {service:{exposure:"public",desired_state:"running",endpoint:{port:8090},
+       process:{cwd:$cwd,shell:"exec node serve-demo.mjs",env:{HAGGLE_LIVE_ORIGIN:$origin}}}}'
+    ;;
+  "services restart demo")
+    cat "$dir/current/dist-demo/.deployed-commit" >>"$HOME/demo-restarts"
     ;;
   "services restart http")
     if [[ -L "$dir/current" ]]; then
@@ -43,6 +56,11 @@ cat >"$work/bin/npm" <<'SH'
 set -eu
 [[ -z ${HAGGLE_GATEWAY:-} && -z ${SPRITE_TOKEN:-} ]]
 [[ ! -e "$HOME/build-error" ]]
+if [[ $* == "run build:demo" ]]; then
+  mkdir -p dist-demo
+  echo "Haggle Bells · default-src 'none' · $(<.deployed-commit)" >dist-demo/index.html
+  if [[ ! -f "$HOME/bad-page" ]]; then echo '<div id="root" data-login></div>' >>dist-demo/index.html; fi
+fi
 mkdir -p node_modules/.bin
 printf '#!/bin/sh\nexec /bin/sleep 120\n' >node_modules/.bin/next
 chmod +x node_modules/.bin/next
@@ -56,13 +74,34 @@ if [[ $* == *:8080/* ]]; then
     [[ ! -f "$HOME/broken" || $value != "$(<"$HOME/broken")" ]] || value=unexpected
     echo "X-Haggle-Release: $value"
   fi
+elif [[ $* == *:8090/* ]]; then
+  dir="$HOME/haggle-bells/current/dist-demo"
+  case "$*" in
+    *"/live") echo "303 https://desk.example/" ;;
+    *"/board/session") echo 404 ;;
+    *"POST "*) echo 405 ;;
+    *)
+      value=$(<"$dir/.deployed-commit")
+      [[ ! -f "$HOME/stale" || $value != "$(<"$HOME/stale")" ]] || value=stale
+      while (( $# )); do
+        case "$1" in
+          -D) printf "X-Haggle-Release: %s\r\nContent-Security-Policy: connect-src 'none'\r\n" "$value" >"$2" ;;
+          -o) cp "$dir/index.html" "$2" ;;
+        esac
+        shift
+      done
+      ;;
+  esac
+elif [[ $* == *"demo.headers"* || $* == *" -w "* ]]; then
+  [[ $* == *http://127.0.0.1:* ]]
+  exec realcurl "$@"
 else
   echo "X-Haggle-Release: $(<.deployed-commit)"
 fi
 SH
 # Speed up health-check retries inside this fixture.
 printf '#!/bin/sh\nexit 0\n' >"$work/bin/sleep"
-chmod +x "$work"/bin/*
+chmod +x "$work"/bin/{curl,npm,sleep,sprite-env}
 deploy() {
   env -i HOME="$work" PATH="$work/bin:$PATH" HAGGLE_GATEWAY=unused SPRITE_TOKEN=unused \
     bash scripts/deploy-sprite.sh "$@" <"$work/code.tgz"
@@ -100,8 +139,35 @@ fails "$second"
 assert_current "$first"
 rm "$work/broken"
 deploy "$second"
+touch "$root/.publish-demo"
+# The existing release must have a usable Practice rollback target.
+fails "$third"
+mkdir "$root/current/dist-demo"
+cp "$root/current/.deployed-commit" scripts/serve-demo.mjs "$root/current/dist-demo/"
+echo 'Old practice' >"$root/current/dist-demo/index.html"
+touch "$work/wrong-login"
+fails "$third"
+rm "$work/wrong-login"
+touch "$work/bad-page"
+fails "$third"
+rm "$work/bad-page"
+deploy "$third" check
+assert_current "$second"
+[[ ! -e "$work/demo-restarts" ]]
+echo "$third" >"$work/stale"
+fails "$third"
+assert_current "$second"
+diff -u <(printf '%s\n' "$third" "$second") "$work/demo-restarts"
+[[ $(<"$root/current/dist-demo/index.html") == "Old practice" ]]
+rm "$work/stale"
 deploy "$third"
 assert_current "$third"
+[[ $(tail -n 1 "$work/demo-restarts") == "$third" ]]
+[[ $(<"$root/current/dist-demo/.deployed-commit") == "$third" ]]
+echo "$fourth" >"$work/broken"
+fails "$fourth"
+assert_current "$third"
+[[ $(wc -l <"$work/demo-restarts") == 3 ]]
 [[ $(<"$root/previous/.deployed-commit") == "$second" ]]
 [[ $(find "$work/.local/share/haggle-bells/releases" -mindepth 1 -maxdepth 1 -type d | wc -l) == 2 ]]
-echo "Passed private, busy, build, health, rollback and release retention checks."
+echo "Passed access, busy, build, Practice, Live, rollback and release retention checks."
