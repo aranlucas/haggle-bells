@@ -4,7 +4,7 @@ set -euo pipefail
 umask 077
 sha=$1
 mode=${2:-deploy}
-[[ $sha =~ ^[0-9a-f]{40}$ && ( $mode == deploy || $mode == check ) ]] || exit 2
+[[ $sha =~ ^[0-9a-f]{40}$ && ( $mode == deploy || $mode == check || $mode == pull ) ]] || exit 2
 root="$HOME/haggle-bells"
 store="$HOME/.local/share/haggle-bells/releases"
 mkdir -p "$store"
@@ -123,6 +123,17 @@ clean=(env -i "HOME=$HOME" "PATH=$PATH" NEXT_TELEMETRY_DISABLED=1 "EVE_NEXT_PROD
 echo "Building $sha in a new directory."
 "${clean[@]}" npm ci --no-audit --no-fund >"$scratch/install.log" 2>&1 ||
   { echo "Dependency installation failed." >&2; tail -n 12 "$scratch/install.log" >&2; exit 1; }
+if [[ $mode == pull ]]; then
+  # No hosted runner is involved. Run the same checks in this clean build,
+  # including the failure and rollback fixture, before touching the service.
+  "${clean[@]}" bash test/deploy-sprite.sh >"$scratch/rollback.log" 2>&1 ||
+    { echo "Release self-test failed." >&2; exit 1; }
+  "${clean[@]}" npm run check >"$scratch/tests.log" 2>&1 ||
+    { echo "Tests failed." >&2; tail -n 16 "$scratch/tests.log" >&2; exit 1; }
+  tail -n 8 "$scratch/tests.log"
+  "${clean[@]}" npm run build:preview >"$scratch/practice.log" 2>&1 ||
+    { echo "Offline preview failed." >&2; exit 1; }
+fi
 "${clean[@]}" npm run build >"$scratch/build.log" 2>&1 ||
   { echo "Release build failed." >&2; tail -n 20 "$scratch/build.log" >&2; exit 1; }
 setsid "${clean[@]}" "HAGGLE_RELEASE=$sha" HAGGLE_PRACTICE=yes "HAGGLE_DATA=$scratch/practice" \
@@ -135,6 +146,10 @@ echo "Isolated release check passed."
 if [[ $mode == check ]]; then exit 0; fi
 
 check_service
+if [[ $mode == pull ]]; then
+  tip=$(git ls-remote --exit-code "$HAGGLE_DEPLOY_REMOTE" refs/heads/main | cut -f1)
+  [[ "$tip" == "$sha" ]] || { echo "A newer merge is on main. Skipping this release."; exit 0; }
+fi
 # Leave the release for a later retry if a dial or search is in progress.
 if [[ -f "$root/.data/board.json" ]] &&
    ! jq -e 'all(.plans[]?; .state != "calling") and .work.phase != "researching"' "$root/.data/board.json" >/dev/null; then

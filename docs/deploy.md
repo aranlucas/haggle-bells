@@ -1,42 +1,30 @@
-# Automatic private Sprite deployments
+# Deploying a private desk and a public practice page
 
-[Verify and deploy Haggle Bells](../.github/workflows/sprite.yml) runs the tests and both builds on pull requests and pushes to `main`. Deployment runs only for the current tip of `main`, after verification succeeds. You can also choose **Run workflow** on `main` to retry. A release never changes the visibility of the repository or the Sprite.
+A [Fly Sprite can expose individual services](https://docs.fly.io/sprites/concepts/services). Keep the default URL authenticated. The live desk listens on port 8080. Two small, independent HTTP services handle the optional practice page and GitHub notifications. Neither service proxies requests to the desk.
 
-## Set up an existing private Sprite
+## Public practice
 
-Start with the [Sprite setup](../README.md#run-on-your-own-flyio-sprite). The release script expects a dedicated Sprite with these settings.
+Run `npm ci && npm run build:preview`. Copy **only** `dist-preview/index.html` and [serve-demo.mjs](../scripts/serve-demo.mjs) into a separate directory. Register `node /absolute/path/to/serve-demo.mjs` as an HTTP service called `demo` on port 8090. Pass no account or application credentials. Verify the page on loopback before running `fly sprites config update -s "$SPRITE" --public-service demo --yes`.
 
-- The Sprite URL requires Fly authentication. Only the owner and anyone else trusted with call controls should be able to sign in.
-- The running service is named `http`. Its working directory is `$HOME/haggle-bells`, its command is the absolute path to `sprite-start.sh` there, and its HTTP port is 8080.
-- Keep the service's existing `HAGGLE_URL`, `HAGGLE_MODEL_URL`, `HAGGLE_PRIVATE_ADDRESS=yes` and phone configuration on the Sprite. Set `HAGGLE_DATA` to the absolute path to `$HOME/haggle-bells/.data`. The directory must exist and be private to the service user. Leave `HAGGLE_PRACTICE` and `HAGGLE_LOCAL_DEMO` unset.
-- In GitHub, add a [deployment environment](https://docs.github.com/en/actions/how-tos/deploy/configure-and-manage-deployments/manage-environments) named `sprite-production`. Select deployment branches and add only the branch `main`. Add the **repository variable** `HAGGLE_SPRITE` with the Sprite name. Removing the variable turns off deployments while keeping verification enabled.
+The server accepts only GET and HEAD for the index. Browser policy disables network connections, forms, microphone, camera and location access. Check that a signed-out download matches your build, that `/eve/v1/board` on the demo returns 404, and that the main Sprite URL still requires authentication. Publish a new practice page only after reviewing its contents.
 
-Use the [Fly CLI's scoped token](https://docs.fly.io/flyctl/cmd/fly_tokens_create_sprites) and GitHub's encrypted **environment secret**. Set `FLY_ORG`, `SPRITE` and `REPO` in your shell first. Use the organization slug, Sprite name and GitHub owner/repository respectively.
+## Deploy the private desk from a trusted GitHub repository
 
-```bash
-set -euo pipefail
-: "${FLY_ORG:?}" "${SPRITE:?}" "${REPO:?}"
-token=$(fly tokens create sprites --org "$FLY_ORG" \
-  --name "haggle-main-$(date +%Y%m%d-%H%M)" \
-  --sprite "$SPRITE=read,exec,start" --expiry 2160h)
-printf '%s' "$token" | gh secret set HAGGLE_SPRITE_TOKEN \
-  --repo "$REPO" --env sprite-production
-unset token
-```
+Start with the [private Sprite setup](../README.md#run-on-your-own-flyio-sprite). Only people trusted to run code on the private desk should be able to merge to its deployment branch. Use a separate repository for any public source snapshot.
 
-This example lasts 90 days. Repeat before expiry, run the workflow on `main`, confirm the new release and revoke the old token in Fly. Keep the token private. Running commands on this Sprite gives access to the desk, including stored credentials. The verification job runs separately without this secret.
+1. Keep the `http` service authenticated, with port 8080, working directory `$HOME/haggle-bells` and the absolute path to its `sprite-start.sh` as its command. Keep `HAGGLE_URL`, `HAGGLE_MODEL_URL`, `HAGGLE_PRIVATE_ADDRESS=yes` and phone configuration on that service. Set `HAGGLE_DATA` to the absolute path of the existing private directory `$HOME/haggle-bells/.data`. Leave `HAGGLE_PRACTICE` and `HAGGLE_LOCAL_DEMO` unset.
+2. On the Sprite create `$HOME/.local/share/haggle-bells/deploy` with mode 700. Place [deploy-hook.mjs](../scripts/deploy-hook.mjs) and [pull-main.sh](../scripts/pull-main.sh) there. The listener stays outside the releases it deploys. Update these two files separately and restart the listener if they change.
+3. In that directory generate a dedicated SSH key called `github_readonly`. Register only the public key as a **read-only deploy key** for the private repository. Use a `github_hosts` file with the [verified GitHub SSH host key](https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/githubs-ssh-key-fingerprints). Generate a random 32-byte secret encoded as hex in `webhook.secret`. Keep that file and the private key mode 600, outside Git.
+4. Register `node /absolute/path/to/deploy-hook.mjs` as a service called `releases` on port 8091, with `HAGGLE_REPOSITORY=owner/repo` and `HAGGLE_REPOSITORY_ID` set to the repository's numeric ID. A POST to `/github` with no signature must return 403. Expose this service with `fly sprites config update -s "$SPRITE" --public-service releases --yes`. Never set the whole Sprite to public.
+5. In the private GitHub repo, configure a push webhook at that service's HTTPS URL plus `/github`. Use JSON, SSL verification and the same [webhook secret](https://docs.github.com/en/webhooks/using-webhooks/validating-webhook-deliveries). The signed ping should return 204. A signed push to `main` returns 202 as soon as it is queued. No hosted Actions runner or GitHub-stored Fly token is required.
 
-## How a release works
+## What happens on a merge
 
-1. GitHub verifies the pinned Fly CLI download, checks that this commit is still on `main` and confirms the Sprite is private. Only the tracked app files in the Git archive travel to the Sprite. Existing local quotes, account grants and environment files stay where they are.
-2. [The release script](../scripts/deploy-sprite.sh) takes an exclusive lock and checks the service settings. It installs from the lockfile, builds a separate release and probes it on loopback using fresh practice state. A failed build, public endpoint or busy board stops the switch.
-3. The script replaces the `current` symlink, restarts the same service and checks both the home page and the agent's `X-Haggle-Release` header against the expected commit. If the new service fails, it points back to the prior version and checks it again. The original in-place installation remains available for the first rollback. Later deployments retain one previous release alongside the current one.
+The handler checks the raw body signature, repository name, ID and branch. It passes no webhook values to a shell. The worker fetches the tip of `main` with the read-only key, skips the current version and coalesces simultaneous updates. A [temporary keep-awake hold](https://docs.fly.io/sprites/sprites-2/troubleshooting) lets the job finish after GitHub disconnects.
 
-A service restart can briefly interrupt page loads. If an active call or search blocked a release, rerun the workflow after the desk is idle. To revert a working but unwanted change, revert it on `main` so the normal verification and deployment path runs again.
+[The release script](../scripts/deploy-sprite.sh) checks service privacy, installs locked dependencies, tests rollback, runs the test suite and builds both versions. It checks the replacement on loopback with temporary practice data before switching the `current` symlink. It checks the agent's release header after restarting and restores the previous version if the check fails. The service can be briefly unavailable during a restart. An active call or search blocks the switch. The deployment never replaces the private data directory or updates the public demo.
 
-## Confirm the running version
-
-From a signed-in Fly CLI, read just the service status and commit. This avoids printing the private board or service environment.
+To verify a merge, compare the following two values with the commit on `main`. This discards the response body because it may contain quotes.
 
 ```sh
 fly sprites exec -s "$SPRITE" -- sh -ec '
@@ -47,6 +35,6 @@ fly sprites exec -s "$SPRITE" -- sh -ec '
 '
 ```
 
-For a private one-time sign-in code, use `HAGGLE_DATA="$HOME/haggle-bells/.data" node "$HOME/haggle-bells/current/web/code.mjs"` at the Sprite console. Enter the code under **My quotes**. Never send the code to a workflow log.
+Check GitHub's recent deliveries and the `releases` service log if these differ. Redelivering a push always checks the latest `main`, even for an older delivery. Use that to retry after a busy desk or a transient failure. To undo a healthy but unwanted change, revert it on `main`.
 
-On Linux, `bash test/deploy-sprite.sh` exercises the rollout, failed health checks and rollback using a temporary home and fake services.
+On Linux, `bash test/deploy-sprite.sh` exercises the rollout, failed health checks and rollback with a temporary home and fake services.
