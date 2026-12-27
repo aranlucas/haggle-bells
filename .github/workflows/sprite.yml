@@ -1,10 +1,7 @@
 name: Verify and deploy Haggle Bells
 
 on:
-  pull_request:
-    branches: [main]
-  push:
-    branches: [main]
+  # Normal merges go directly to the Sprite's signed push service.
   workflow_dispatch:
 
 permissions:

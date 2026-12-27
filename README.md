@@ -2,7 +2,11 @@
 
 **Shop for the same job, even when the first request is a typo.** A crew of elves on a Fly.io Sprite checks the work, reads local shop pages, and makes the calls you approve. The elves show the exact words behind each price, catch missing fees and can ask a shop to beat a comparable offer with one more approval.
 
-Built for [Fly.io Hack-mas](https://fly.io/hackmas/). [Follow the one-minute demo](docs/demo.md).
+**[Play the fictional demo](https://demo--haggle-bells--default--lucas-204.sprites.app/)** · [One-minute walkthrough](docs/demo.md) · [Fly.io Hack-mas](https://fly.io/hackmas/)
+
+Would you take a $279 brake job over a $315 one? Follow the missing $30, check what each shop included, then let the crew ask for a price match. Toggle **What if I need rotors?** to see why the choice changes.
+
+The public demo runs entirely in your browser with fictional shops, calls and prices. It needs no account or keys. Reloading clears the run. To watch real Vercel Board tasks move between agents using that same fictional job, run the local practice desk below.
 
 ![A ringing red rotary phone with brass bells and blank price tags on green velvet.](docs/images/cover.jpg)
 
