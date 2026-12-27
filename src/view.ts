@@ -17,6 +17,7 @@ export interface View {
   area?: string;
   radio?: boolean;
   offline?: boolean;
+  hostedQuestions?: boolean;
   sharePrices?: boolean;
   comparison?: Comparison;
   request?: string;

@@ -5,14 +5,25 @@ import { Board } from "./board.tsx";
 import type { Act } from "./controls.tsx";
 import { Haggle } from "../../src/engine.ts";
 import { coordinate, missing, scopeFor, searchBrief } from "../../src/intake.ts";
+import { tailor, type Planner } from "../../src/questions.ts";
 import { PRACTICE_CALLBACK, PracticeCaller, practiceResearch } from "../../src/practice.ts";
 import { postsFor, textOf, type ViewPost } from "../../src/posts.ts";
 import { emptyView, viewOf, type View } from "../../src/view.ts";
 import { researchSummary, scopeSummary, type Work } from "../../src/workshop.ts";
 
-// A new tab gets a new in-memory desk. It has no network, model or phone adapter.
-// Never reuse an authorized board action when switching into a rehearsal.
-function rehearsal(onChange: (view: View) => void) {
+// The hosted page can ask Pip for questions. Only a sanitized job and
+// available controls go out. No Live cookie, Board, lookup or call adapter.
+const hostedPlanner: Planner = async input => {
+  const response = await fetch("/questions", {
+    method: "POST", credentials: "omit", redirect: "error", cache: "no-store",
+    headers: { "Content-Type": "application/json", "X-Haggle-Practice": "1" },
+    body: JSON.stringify(input), signal: AbortSignal.timeout(14_000),
+  });
+  if (!response.ok) throw new Error("Questions unavailable.");
+  return response.json();
+};
+
+function rehearsal(onChange: (view: View) => void, hostedQuestions: boolean) {
   let revision: string = crypto.randomUUID();
   let work: Work | undefined;
   let job: Haggle | undefined;
@@ -24,7 +35,7 @@ function rehearsal(onChange: (view: View) => void) {
     const posts = job ? postsFor(job.state).map(post => ({ ...post, text: textOf(post) })) : [];
     const review = view.comparison;
     return structuredClone({
-      ...view, revision, offline: true,
+      ...view, revision, offline: true, hostedQuestions,
       ...(work ? { work } : {}),
       posts: [
         ...notes.filter(p => p.by !== "You"), ...posts,
@@ -49,7 +60,9 @@ function rehearsal(onChange: (view: View) => void) {
       notes = [];
     } else if (action === "request" || action === "search") {
       if (job) throw new Error("Edit the request to start over.");
-      const draft = coordinate(data.input, work?.draft);
+      const parsed = coordinate(data.input, work?.draft);
+      const draft = !work && hostedQuestions ? await tailor(parsed, hostedPlanner) : parsed;
+      if (data.base !== revision) throw new Error("Start again with the current request.");
       work = { id: work?.id ?? crypto.randomUUID(), revision: crypto.randomUUID(), draft, phase: "details" };
       notes.push({ id: work.revision, by: "Pip", about: "Checked the request", text: scopeSummary(draft) });
       if (action === "search") {
@@ -85,8 +98,8 @@ function rehearsal(onChange: (view: View) => void) {
   return { look, act };
 }
 
-export function Rehearsal({ access, mode }: { access?: ReactNode; mode?: ReactNode }) {
+export function Rehearsal({ access, mode, hostedQuestions = false }: { access?: ReactNode; mode?: ReactNode; hostedQuestions?: boolean }) {
   const [view, setView] = useState<View>();
-  const [desk] = useState(() => rehearsal(setView));
+  const [desk] = useState(() => rehearsal(setView, hostedQuestions));
   return <Board view={view ?? desk.look()} act={desk.act} access={access} mode={mode} />;
 }

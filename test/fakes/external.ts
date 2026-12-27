@@ -1,5 +1,14 @@
 import { mockModel } from "eve/evals";
 import type { Hit } from "../../src/shops.ts";
+import type { Planner } from "../../src/questions.ts";
+
+export const planQuestions: Planner = async ({ job }) => {
+  if (/guitar/i.test(job)) return {
+    service: "guitar repair",
+    questions: [{ field: "detail", label: "String type", prompt: "Which strings are fitted?", choices: ["Steel", "Nylon"] }],
+  };
+  throw new Error("Planner offline in this test.");
+};
 
 /**
  * Replaces agent/lib/external.ts in the test copy. The model obeys whatever it is told: it makes

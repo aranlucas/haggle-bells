@@ -2,6 +2,7 @@ import { createOpenAICompatible } from "@ai-sdk/openai-compatible";
 import { generateText } from "ai";
 import { directOrigin, publicSearchQuery, searchRequest } from "../../mcp/search.ts";
 import type { Hit } from "../../src/shops.ts";
+import { planWith } from "./pip.ts";
 
 /**
  * Every outside service, in one file. Tests replace it with stand-ins, so none can reach a real
@@ -16,9 +17,11 @@ const zerorouter = createOpenAICompatible({
   baseURL: gatewayUrl || (root ? root + "/v1" : "https://router.invalid/v1"),
   ...(!gatewayUrl && root && chatKey ? { apiKey: chatKey } : {}),
   includeUsage: true,
+  supportsStructuredOutputs: true,
 });
 
 export const model = zerorouter("auto");
+export const planQuestions = gatewayUrl || (root && chatKey) ? planWith(model) : undefined;
 
 /** Sums up one call for the callers' board. It has no tools, and what it writes is checked before it goes up. */
 export async function write(transcript: string): Promise<string> {

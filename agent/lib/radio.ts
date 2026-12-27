@@ -33,6 +33,18 @@ export function requestStatus(view: View) {
     ...(draft.corrected ? { interpreted_vehicle: draft.vehicle } : {}),
     ...(work.warning ? { warning: work.warning } : {}),
   };
+  if (phase === "details" && draft.guide?.source === "agent" && draft.guide.questions.length) {
+    const details = draft.guide.questions.filter(q => q.field === "detail");
+    const optional = draft.guide.questions.flatMap(q => {
+      if (q.field !== "detail") return draft.kind === "oil" && !draft[q.field] ? [q.prompt] : [];
+      const index = details.indexOf(q);
+      return draft.answers?.[index] ? [] : [String(index + 1) + ". " + q.prompt + (q.choices.length ? " (" + q.choices.join(", ") + ")" : "")];
+    });
+    if (optional.length) return {
+      ...status, needed, optional,
+      next: "Ask these optional questions once. Use numbered answers for custom details or the form. Say skip to leave them open.",
+    };
+  }
   if (needed.length) {
     const oil = draft.kind === "oil" ? oilQuestions(draft) : undefined;
     const optional = oil ? [

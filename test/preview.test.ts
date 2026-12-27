@@ -19,7 +19,17 @@ test("hosted Practice offers Live sign-in and scopes an oil change without readi
   const { window }: { window: Window & typeof globalThis } = new JSDOM(html, {
     runScripts: "dangerously", url: "https://demo.test/?mode=live",
     beforeParse(win: Window) {
-      Object.assign(win, { scrollTo() {}, structuredClone, fetch(url: string) { requests.push(url); throw new Error(); } });
+      Object.assign(win, { scrollTo() {}, structuredClone, AbortSignal, async fetch(url: string, init: RequestInit) {
+        requests.push(url);
+        assert.equal(init.credentials, "omit");
+        assert.deepEqual(JSON.parse(String(init.body)), { job: "oil change", controls: ["vehicle", "oil", "filter"] });
+        return Response.json({ service: "oil change", questions: [
+          { field: "vehicle", label: "vehicle", prompt: "What car are we quoting for?", choices: [] },
+          { field: "oil", label: "oil", prompt: "Which oil do you prefer for your engine?", choices: [] },
+          { field: "filter", label: "filter", prompt: "Should shops include an oil filter?", choices: [] },
+          { field: "detail", label: "Budget", prompt: "What is your budget?", choices: [] },
+        ] });
+      } });
     },
   });
   t.after(() => window.close());
@@ -37,10 +47,12 @@ test("hosted Practice offers Live sign-in and scopes an oil change without readi
     Object.getOwnPropertyDescriptor(Object.getPrototypeOf(field), "value")!.set!.call(field, value);
     field.dispatchEvent(new window.Event("input", { bubbles: true }));
   };
-  type("#need", "I need an oil change.");
+  assert.deepEqual(requests, []);
+  type("#need", "I need an oil change. My budget is $138.");
   await submit(".start button.primary");
   await t.waitFor(() => assert.ok(doc.querySelector("#answer")));
-  assert.match(doc.querySelector(".sheet")!.textContent, /Which oil should shops quote/);
+  assert.match(doc.querySelector(".sheet")!.textContent, /Which oil do you prefer for your engine/);
+  assert.doesNotMatch(doc.querySelector(".sheet")!.textContent, /budget|138/i);
   assert.equal(doc.querySelector("input[name=rotors], input[name=service]"), null);
   type("#answer", "Seattle, 2020 Subaru Forester, full synthetic with a filter.");
   await t.waitFor(() => assert.ok(doc.querySelector("input[name=oil][value=synthetic]:checked")));
@@ -53,7 +65,7 @@ test("hosted Practice offers Live sign-in and scopes an oil change without readi
     assert.match(plan.textContent, /new oil filter/);
     assert.match(plan.textContent, /all labor/);
   }
-  assert.deepEqual(requests, []);
+  assert.deepEqual(requests, ["/questions"]);
 });
 
 // Exercise the actual file judges receive, including its bundled assets and approval controls.

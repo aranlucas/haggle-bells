@@ -5,7 +5,7 @@ The public repository is the source for both modes. A [Fly Sprite can expose ind
 | Service | Port | Access | Purpose |
 | --- | --- | --- | --- |
 | `http` | 8080 | Authenticated | The Live desk, owner data, Board and phone |
-| `demo` | 8090 | Public | One self-contained Practice page and a fixed sign-in redirect |
+| `demo` | 8090 | Public | Practice page, optional question planner and fixed sign-in redirect |
 | `releases` | 8091 | Public endpoint with signed requests | Accept GitHub push notifications |
 
 ## Set up automatic releases
@@ -34,12 +34,14 @@ fly sprites services register -s "$SPRITE" demo --port 8090 --protocol http \
   --env HAGGLE_LIVE_ORIGIN="$LIVE_ORIGIN"
 ```
 
-Verify the page over loopback on port 8090 before exposing it. The only application variable on this service is the sign-in origin. GET and HEAD serve the index and the exact path `/live` redirects to sign-in. Query strings, cookies, form submissions and owner requests are never forwarded. The offline `npm run build:preview` export has no sign-in link.
+To enable tailored questions, also pass `--env HAGGLE_QUESTIONS_URL="$MODEL_CONNECTOR"` with the same credential-free model connector URL used for Live. Never pass a key or the Live environment. Verify the page over loopback on port 8090 before exposing it. GET and HEAD serve the index and the exact path `/live` redirects to sign-in. When enabled, POST `/questions` accepts only a short job and control names. It has no access to the desk’s tools. The planner runs once per fresh request, times out after 12 seconds and falls back to the form. The service limits concurrent requests to four, with eight per client per minute, 30 per minute overall and 300 per hour. The offline `npm run build:preview` export works without network access.
 
 ```sh
 fly sprites config update -s "$SPRITE" --public-service demo --yes
 fly sprites exec -s "$SPRITE" -- sh -ec 'touch "$HOME/haggle-bells/.publish-demo"'
 ```
+
+For a direct return from Live, put the public HTTPS Practice origin without a trailing slash in `.publish-demo` on the Sprite before the next build. An empty marker uses the local rehearsal for that link.
 
 Keep the marker in the desk directory outside Git. It opts the installation into paired releases. Once enabled, the release will stop if the public service configuration or rollback page is missing. Keep the default Sprite URL authenticated.
 

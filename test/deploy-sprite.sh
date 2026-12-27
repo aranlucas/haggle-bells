@@ -34,9 +34,13 @@ case "$*" in
   "services get demo")
     origin=https://desk.example
     [[ ! -f "$HOME/wrong-login" ]] || origin=https://other.example
-    jq -n --arg origin "$origin" --arg cwd "$dir/current/dist-demo" '
+    connector=""
+    [[ ! -f "$HOME/with-pip" ]] || connector="https://gateway.example"
+    [[ ! -f "$HOME/bad-pip" ]] || connector="https://other.example"
+    jq -n --arg origin "$origin" --arg cwd "$dir/current/dist-demo" --arg url "$connector" '
       {service:{exposure:"public",desired_state:"running",endpoint:{port:8090},
-       process:{cwd:$cwd,shell:"exec node serve-demo.mjs",env:{HAGGLE_LIVE_ORIGIN:$origin}}}}'
+       process:{cwd:$cwd,shell:"exec node serve-demo.mjs",env:({HAGGLE_LIVE_ORIGIN:$origin} +
+         if $url == "" then {} else {HAGGLE_QUESTIONS_URL:$url} end)}}}'
     ;;
   "services restart demo")
     cat "$dir/current/dist-demo/.deployed-commit" >>"$HOME/demo-restarts"
@@ -58,6 +62,7 @@ set -eu
 [[ ! -e "$HOME/build-error" ]]
 if [[ $* == "run build:demo" ]]; then
   mkdir -p dist-demo
+  echo 'export const connect = () => (_req, res) => res.writeHead(405).end();' >dist-demo/pip.mjs
   echo "Haggle Bells · default-src 'none' · $(<.deployed-commit)" >dist-demo/index.html
   if [[ ! -f "$HOME/bad-page" ]]; then echo '<div id="root" data-login></div>' >>dist-demo/index.html; fi
 fi
@@ -76,8 +81,11 @@ if [[ $* == *:8080/* ]]; then
   fi
 elif [[ $* == *:8090/* ]]; then
   dir="$HOME/haggle-bells/current/dist-demo"
+  policy=none
+  if [[ -f "$HOME/with-pip" && -s "$dir/pip.mjs" ]]; then policy=self; fi
   case "$*" in
     *"/live") echo "303 https://desk.example/" ;;
+    *"/questions") if [[ $policy == self ]]; then echo 405; else echo 404; fi ;;
     *"/board/session") echo 404 ;;
     *"POST "*) echo 405 ;;
     *)
@@ -85,7 +93,7 @@ elif [[ $* == *:8090/* ]]; then
       [[ ! -f "$HOME/stale" || $value != "$(<"$HOME/stale")" ]] || value=stale
       while (( $# )); do
         case "$1" in
-          -D) printf "X-Haggle-Release: %s\r\nContent-Security-Policy: connect-src 'none'\r\n" "$value" >"$2" ;;
+          -D) printf "X-Haggle-Release: %s\r\nContent-Security-Policy: connect-src '%s'\r\n" "$value" "$policy" >"$2" ;;
           -o) cp "$dir/index.html" "$2" ;;
         esac
         shift
@@ -148,9 +156,17 @@ echo 'Old practice' >"$root/current/dist-demo/index.html"
 touch "$work/wrong-login"
 fails "$third"
 rm "$work/wrong-login"
+touch "$work/bad-pip"
+fails "$third"
+rm "$work/bad-pip"
+echo 'https://attacker.invalid/path' >"$root/.publish-demo"
+fails "$third"
+echo 'https://demo--example.sprites.app' >"$root/.publish-demo"
 touch "$work/bad-page"
 fails "$third"
 rm "$work/bad-page"
+deploy "$third" check
+touch "$work/with-pip"
 deploy "$third" check
 assert_current "$second"
 [[ ! -e "$work/demo-restarts" ]]
