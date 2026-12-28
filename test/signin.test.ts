@@ -6,7 +6,7 @@ import { test } from "node:test";
 import { Pairing } from "../src/pairing.ts";
 import { PrivateFile, SignIn, type Grant } from "../src/signin.ts";
 
-test("DIGITS registers native loopback and HTTPS web clients with exactly their own redirect", async t => {
+test("DIGITS registers native loopback and HTTPS web clients with exactly their own redirect", async (t) => {
   const data = await mkdtemp(join(tmpdir(), "elf-oauth-test-"));
   t.after(() => rm(data, { recursive: true, force: true }));
   const gateway = "https://calls.example";
@@ -18,16 +18,35 @@ test("DIGITS registers native loopback and HTTPS web clients with exactly their 
     ["https://workshop.example", "web"],
     ["http://localhost.example", "invalid"],
   ] as const) {
-    const registered: Array<{ application_type: string; redirect_uris: string[] }> = [];
-    const signIn = new SignIn({ gateway, self, done, store: new PrivateFile<Grant>(join(data, "grant.json")),
+    const registered: Array<{
+      application_type: string;
+      redirect_uris: string[];
+    }> = [];
+    const signIn = new SignIn({
+      gateway,
+      self,
+      done,
+      store: new PrivateFile<Grant>(join(data, "grant.json")),
       fetch: async (request, init) => {
-        assert.notEqual(kind, "invalid", "Non-local HTTP refused before discovery");
+        assert.notEqual(
+          kind,
+          "invalid",
+          "Non-local HTTP refused before discovery",
+        );
         const url = String(request);
         if (url === gateway + "/.well-known/oauth-protected-resource/mcp") {
-          return Response.json({ resource: gateway + "/mcp", authorization_servers: [issuer] });
+          return Response.json({
+            resource: gateway + "/mcp",
+            authorization_servers: [issuer],
+          });
         }
         if (url === issuer + "/.well-known/oauth-authorization-server") {
-          return Response.json({ issuer, authorization_endpoint: issuer + "/auth", token_endpoint: issuer + "/token", registration_endpoint: issuer + "/reg" });
+          return Response.json({
+            issuer,
+            authorization_endpoint: issuer + "/auth",
+            token_endpoint: issuer + "/token",
+            registration_endpoint: issuer + "/reg",
+          });
         }
         assert.equal(url, issuer + "/reg");
         registered.push(JSON.parse(String(init?.body)));
@@ -44,12 +63,15 @@ test("DIGITS registers native loopback and HTTPS web clients with exactly their 
     assert.deepEqual(registered[0]?.redirect_uris, [self + done]);
     assert.equal(auth.searchParams.get("redirect_uri"), self + done);
     assert.equal(auth.searchParams.get("code_challenge_method"), "S256");
-    await assert.rejects(signIn.finish(new URLSearchParams({ state: "stale", code: "denied" })), /expired/);
+    await assert.rejects(
+      signIn.finish(new URLSearchParams({ state: "stale", code: "denied" })),
+      /expired/,
+    );
     assert.equal(await signIn.linked(), false);
   }
 });
 
-test("a browser code expires, is bound to this desk, limits guesses and works only once", async t => {
+test("a browser code expires, is bound to this desk, limits guesses and works only once", async (t) => {
   const data = await mkdtemp(join(tmpdir(), "elf-browser-"));
   t.after(() => rm(data, { recursive: true, force: true }));
   t.mock.timers.enable({ apis: ["Date"] });
@@ -58,7 +80,11 @@ test("a browser code expires, is bound to this desk, limits guesses and works on
   const { code } = await signed.issue();
   assert.match(code, /^\d{8}$/);
   assert.equal(await new Pairing(data, "second").redeem(code), false);
-  assert.equal((await Promise.all([desk.redeem(code), desk.redeem(code)])).filter(Boolean).length, 1);
+  assert.equal(
+    (await Promise.all([desk.redeem(code), desk.redeem(code)])).filter(Boolean)
+      .length,
+    1,
+  );
   assert.equal(await signed.redeem(code), false);
 
   const bad = await signed.issue();

@@ -1,6 +1,10 @@
 import { createOpenAICompatible } from "@ai-sdk/openai-compatible";
 import { generateText } from "ai";
-import { directOrigin, publicSearchQuery, searchRequest } from "../../mcp/search.ts";
+import {
+  directOrigin,
+  publicSearchQuery,
+  searchRequest,
+} from "../../mcp/search.ts";
 import type { Hit } from "../../src/shops.ts";
 import { planWith } from "./pip.ts";
 
@@ -21,7 +25,8 @@ const zerorouter = createOpenAICompatible({
 });
 
 export const model = zerorouter("auto");
-export const planQuestions = gatewayUrl || (root && chatKey) ? planWith(model) : undefined;
+export const planQuestions =
+  gatewayUrl || (root && chatKey) ? planWith(model) : undefined;
 
 /** Sums up one call for the callers' board. It has no tools, and what it writes is checked before it goes up. */
 export async function write(transcript: string): Promise<string> {
@@ -48,7 +53,8 @@ export const callAgentFetch: typeof fetch = (input, init) => fetch(input, init);
 export async function searchWeb(query: string): Promise<Hit[]> {
   const { url, headers } = searchRequest();
   const response = await fetch(url, {
-    method: "POST", redirect: "error",
+    method: "POST",
+    redirect: "error",
     headers: { "Content-Type": "application/json", ...headers },
     body: JSON.stringify({ query: publicSearchQuery(query), max_results: 10 }),
     signal: AbortSignal.timeout(11_000),
@@ -58,7 +64,7 @@ export async function searchWeb(query: string): Promise<Hit[]> {
     throw new Error(`The web search answered ${response.status}.`);
   }
 
-  const data = await response.json() as { results?: Hit[] };
+  const data = (await response.json()) as { results?: Hit[] };
   if (!Array.isArray(data.results)) throw new Error("Invalid search response.");
   return data.results;
 }

@@ -3,7 +3,10 @@ import path from "node:path";
 import { PrivateFile, same } from "./signin.ts";
 
 type Pass = { proof: string; expires: number; tries: number };
-const proof = (key: string, code: string) => createHmac("sha256", key).update("browser/" + code).digest("base64url");
+const proof = (key: string, code: string) =>
+  createHmac("sha256", key)
+    .update("browser/" + code)
+    .digest("base64url");
 
 /** The CLI and an authenticated owner can each issue a code. The one desk
  * process serializes redemptions. No reusable secret travels in a URL. */

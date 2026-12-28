@@ -10,20 +10,39 @@ export default defineTool({
   inputSchema: z.strictObject({}),
   async execute(_input, ctx) {
     // An assistant paraphrase, a Board post or a search hit must never supply a new work order.
-    const content = ctx.messages.findLast(message => message.role === "user")?.content;
-    const text = typeof content === "string" ? content : content?.map(part => part.type === "text" ? part.text : "").join(" ");
+    const content = ctx.messages.findLast(
+      (message) => message.role === "user",
+    )?.content;
+    const text =
+      typeof content === "string"
+        ? content
+        : content
+            ?.map((part) => (part.type === "text" ? part.text : ""))
+            .join(" ");
     const parsed = turn.safeParse({ text });
-    if (!parsed.success || !parsed.data.text) return { error: "Ask for a short description of the work to price." };
+    if (!parsed.success || !parsed.data.text)
+      return { error: "Ask for a short description of the work to price." };
 
     const at = await desk();
     const current = await at.view();
-    if (!current.revision || current.jobId || (current.work && current.work.phase !== "details")) {
-      return { ...requestStatus(current), unchanged: "This request is already on the desk. Use the edit or new request control to change it." };
+    if (
+      !current.revision ||
+      current.jobId ||
+      (current.work && current.work.phase !== "details")
+    ) {
+      return {
+        ...requestStatus(current),
+        unchanged:
+          "This request is already on the desk. Use the edit or new request control to change it.",
+      };
     }
     try {
-      return requestStatus(await at.request(current.revision, parsed.data, true));
+      return requestStatus(
+        await at.request(current.revision, parsed.data, true),
+      );
     } catch (error) {
-      if (error instanceof DeskError || error instanceof IntakeError) return { error: error.message };
+      if (error instanceof DeskError || error instanceof IntakeError)
+        return { error: error.message };
       throw error;
     }
   },

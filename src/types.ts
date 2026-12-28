@@ -2,7 +2,10 @@ import type { CallFields } from "./brief.ts";
 import type { Cents } from "./money.ts";
 
 /** One thing the price has to include, e.g. { key: "haul_away", label: "hauling away the old one" }. */
-export interface ScopeItem { key: string; label: string }
+export interface ScopeItem {
+  key: string;
+  label: string;
+}
 
 export interface Job {
   /** Unique per haggle. It keeps a new job from being mistaken for a repeat of an old call. */
@@ -42,11 +45,21 @@ export interface Business {
   };
 }
 
-export interface Line { speaker: "agent" | "business"; text: string }
+export interface Line {
+  speaker: "agent" | "business";
+  text: string;
+}
 
-export interface Fee { label: string; cents: Cents }
+export interface Fee {
+  label: string;
+  cents: Cents;
+}
 
-export interface Problem { code: string; text: string; ask?: string }
+export interface Problem {
+  code: string;
+  text: string;
+  ask?: string;
+}
 
 export interface Quote {
   businessId: string;
@@ -67,7 +80,11 @@ export interface Quote {
 }
 
 /** The only outside price the assistant may mention, and the exact words for it. */
-export interface Leverage { cents: Cents; fromBusinessId: string; claim: string }
+export interface Leverage {
+  cents: Cents;
+  fromBusinessId: string;
+  claim: string;
+}
 
 export interface CallPlan extends CallFields {
   id: string;
@@ -83,7 +100,8 @@ export interface CallPlan extends CallFields {
   mayMention: Cents[];
   state: "waiting" | "calling" | "done" | "skipped" | "failed";
   note?: string;
-  failure?: "shutdown" | "voicemail" | "no_answer" | "no_price" | "stopped" | "error";
+  failure?:
+    "shutdown" | "voicemail" | "no_answer" | "no_price" | "stopped" | "error";
 }
 
 export interface CallResult {
@@ -97,5 +115,12 @@ export interface CallResult {
 
 export interface Caller {
   /** `signal` aborts when the owner hangs up. The caller ends the call and still returns or throws. */
-  call(plan: CallPlan, business: Business, onLine: (line: Line, index?: number) => void, job: Job, signal?: AbortSignal, progress?: (message?: string) => void): Promise<CallResult>;
+  call(
+    plan: CallPlan,
+    business: Business,
+    onLine: (line: Line, index?: number) => void,
+    job: Job,
+    signal?: AbortSignal,
+    progress?: (message?: string) => void,
+  ): Promise<CallResult>;
 }

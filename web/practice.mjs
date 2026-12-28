@@ -12,7 +12,7 @@ async function localPort() {
   const picker = createServer().listen(0, host);
   await once(picker, "listening");
   const port = String(picker.address().port);
-  await new Promise(resolve => picker.close(resolve));
+  await new Promise((resolve) => picker.close(resolve));
   return port;
 }
 
@@ -23,25 +23,37 @@ const url = "http://localhost:" + port;
 const cwd = await mkdtemp(join(tmpdir(), "haggle-build-"));
 const data = await mkdtemp(join(tmpdir(), "haggle-practice-"));
 const env = {
-  ...Object.fromEntries(["PATH", "HOME", "TMPDIR", "TEMP", "TMP", "SystemRoot", "USERPROFILE"].map(k => [k, process.env[k]])),
-  HAGGLE_DATA: data, HAGGLE_PRACTICE: "yes", HAGGLE_LOCAL_DEMO: "yes", HAGGLE_URL: url, HAGGLE_PACE: "160",
-  PORT: port, EVE_NEXT_PRODUCTION_PORT: backend, NEXT_TELEMETRY_DISABLED: "1",
+  ...Object.fromEntries(
+    ["PATH", "HOME", "TMPDIR", "TEMP", "TMP", "SystemRoot", "USERPROFILE"].map(
+      (k) => [k, process.env[k]],
+    ),
+  ),
+  HAGGLE_DATA: data,
+  HAGGLE_PRACTICE: "yes",
+  HAGGLE_LOCAL_DEMO: "yes",
+  HAGGLE_URL: url,
+  HAGGLE_PACE: "160",
+  PORT: port,
+  EVE_NEXT_PRODUCTION_PORT: backend,
+  NEXT_TELEMETRY_DISABLED: "1",
 };
 
 let child;
 let stopping = false;
 // A terminal interrupt reaches the process group and may also be forwarded
 // by npm. A second signal must not interrupt removal of the temporary build.
-for (const signal of ["SIGINT", "SIGTERM"]) process.on(signal, () => {
-  if (stopping) return;
-  stopping = true;
-  child?.kill(signal);
-});
+for (const signal of ["SIGINT", "SIGTERM"])
+  process.on(signal, () => {
+    if (stopping) return;
+    stopping = true;
+    child?.kill(signal);
+  });
 
 async function run(command, args) {
   child = spawn(command, args, { cwd, env, stdio: "inherit" });
   const [code] = await once(child, "exit");
-  if (code !== 0 && !stopping) throw new Error(command + " stopped before the practice session finished.");
+  if (code !== 0 && !stopping)
+    throw new Error(command + " stopped before the practice session finished.");
 }
 
 // Next can print “Ready” before the agent even starts. Verify this desk and
@@ -49,33 +61,63 @@ async function run(command, args) {
 async function ready() {
   const timeout = AbortSignal.timeout(20_000);
   while (!stopping && !timeout.aborted) {
-    const response = await fetch("http://" + host + ":" + port + "/eve/v1/board", {
-      redirect: "error", signal: timeout,
-    }).catch(() => null);
+    const response = await fetch(
+      "http://" + host + ":" + port + "/eve/v1/board",
+      {
+        redirect: "error",
+        signal: timeout,
+      },
+    ).catch(() => null);
     if (response?.ok) {
       const board = await response.json();
-      if (board.offline !== true || board.live !== false) throw new Error("The agent did not confirm practice mode.");
+      if (board.offline !== true || board.live !== false)
+        throw new Error("The agent did not confirm practice mode.");
       return;
     }
     await delay(150);
   }
-  if (!stopping) throw new Error("The local practice agent did not become ready.");
+  if (!stopping)
+    throw new Error("The local practice agent did not become ready.");
 }
 
 try {
-  for (const name of ["app", "agent", "src", "public", "mcp", "package.json", "package-lock.json", "tsconfig.json", "next.config.ts"]) {
+  for (const name of [
+    "app",
+    "agent",
+    "src",
+    "public",
+    "mcp",
+    "package.json",
+    "package-lock.json",
+    "tsconfig.json",
+    "next.config.ts",
+  ]) {
     await cp(join(root, name), join(cwd, name), { recursive: true });
   }
   // Webpack follows the existing install across workspace roots. No second install or .env files.
-  await symlink(join(root, "node_modules"), join(cwd, "node_modules"), "junction");
+  await symlink(
+    join(root, "node_modules"),
+    join(cwd, "node_modules"),
+    "junction",
+  );
   if (!stopping) await run("npm", ["run", "build", "--", "--webpack"]);
   if (!stopping) {
-    const ended = run(process.execPath, ["node_modules/next/dist/bin/next", "start", "-H", host, "-p", port]);
+    const ended = run(process.execPath, [
+      "node_modules/next/dist/bin/next",
+      "start",
+      "-H",
+      host,
+      "-p",
+      port,
+    ]);
     try {
       await Promise.race([ready(), ended]);
       if (!stopping && child.exitCode === null) {
-        console.log("\nFictional shops only. Open this private practice desk on this computer.\n" +
-          url + "/\n\nPress Ctrl+C to close the desk and clear this practice session.\n");
+        console.log(
+          "\nFictional shops only. Open this private practice desk on this computer.\n" +
+            url +
+            "/\n\nPress Ctrl+C to close the desk and clear this practice session.\n",
+        );
       }
     } catch (error) {
       child.kill();
@@ -87,5 +129,9 @@ try {
 } finally {
   stopping = true;
   // Both paths are private mkdtemp directories created by this launch.
-  await Promise.all([cwd, data].map(dir => rm(dir, { recursive: true, force: true, maxRetries: 3 })));
+  await Promise.all(
+    [cwd, data].map((dir) =>
+      rm(dir, { recursive: true, force: true, maxRetries: 3 }),
+    ),
+  );
 }

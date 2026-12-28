@@ -8,7 +8,9 @@ function searchMcpUrl(): string {
     return override;
   }
 
-  const port = process.env["PORT"] || (process.env["NODE_ENV"] === "production" ? "8080" : "3000");
+  const port =
+    process.env["PORT"] ||
+    (process.env["NODE_ENV"] === "production" ? "8080" : "3000");
 
   return `http://127.0.0.1:${port}/api/mcp`;
 }
@@ -19,9 +21,14 @@ function searchMcpUrl(): string {
  */
 export default defineMcpClientConnection({
   url: searchMcpUrl(),
-  ...(process.env["HAGGLE_SEARCH_MCP_URL"] ? {} : {
-    headers: async () => ({ "x-haggle-search": await searchToken() ?? "" }),
-  }),
-  description: "Web search: find current businesses, their websites, and the main phone numbers they publish.",
+  ...(process.env["HAGGLE_SEARCH_MCP_URL"]
+    ? {}
+    : {
+        headers: async () => ({
+          "x-haggle-search": (await searchToken()) ?? "",
+        }),
+      }),
+  description:
+    "Web search: find current businesses, their websites, and the main phone numbers they publish.",
   tools: { allow: ["web_search"] },
 });
