@@ -16,6 +16,10 @@ for pid in $(pgrep -u "$UID" -f '/[.]output/server/index[.]mjs$' || true); do
   fi
 done
 
+# A public front door never inherits Fly host-based owner access.
+if [[ -f "$HAGGLE_DATA/../.single-site" ]]; then
+  export HAGGLE_SINGLE_SITE=yes HAGGLE_PRIVATE_ADDRESS=no
+fi
 if [[ -f .deployed-commit ]]; then
   HAGGLE_RELEASE=$(<.deployed-commit)
   export HAGGLE_RELEASE

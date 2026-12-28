@@ -202,9 +202,9 @@ export class Desk {
     return same(key, this.ownerKey);
   }
 
-  ownerCookie(): string {
+  ownerCookie(clear = false): string {
     const secure = this.self.startsWith("https://") ? "; Secure" : "";
-    return `${OWNER_COOKIE}=${this.ownerKey}; HttpOnly; SameSite=Lax; Path=/; Max-Age=1209600${secure}`;
+    return `${OWNER_COOKIE}=${clear ? "" : this.ownerKey}; HttpOnly; SameSite=Lax; Path=/; Max-Age=${clear ? 0 : 1209600}${secure}`;
   }
 
   issueCode() {
@@ -227,6 +227,7 @@ export class Desk {
   /** The private host can vouch for this request, but cannot issue lasting credentials. */
   async isOwner(request: Request): Promise<boolean> {
     if (this.hasCookie(request)) return true;
+    if (process.env["HAGGLE_SINGLE_SITE"] === "yes") return false;
 
     // Without our own cookie, a request that changes something must come from this very page.
     const own =

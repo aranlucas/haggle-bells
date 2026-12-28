@@ -1495,7 +1495,7 @@ button.pick {
   margin: 0.85rem 0;
 }
 .sheet > .account {
-  margin: -0.45rem 0 0.5rem;
+  margin: .85rem 0 0.5rem;
 }
 .account summary {
   min-height: 2rem;
@@ -1667,6 +1667,9 @@ button.pick {
   }
 }
 @media (max-width: 680px) {
+  .sheet > .account .row :is(label, button) {
+    width: 100%;
+  }
   :root {
     font-size: 16px;
   }

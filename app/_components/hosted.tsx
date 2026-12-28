@@ -1,9 +1,11 @@
-import { useEffect, useRef, useState } from "react";
-import { Board, Modes } from "../app/_components/board.tsx";
-import { failure, type Act } from "../app/_components/controls.tsx";
-import { emptyView, type View } from "../src/view.ts";
+"use client";
 
-export function HostedPractice() {
+import { useEffect, useRef, useState } from "react";
+import { Board, Modes } from "./board.tsx";
+import { failure, type Act } from "./controls.tsx";
+import { emptyView, type View } from "../../src/view.ts";
+
+export function HostedPractice({ liveHref = "/live" }: { liveHref?: string }) {
   const token = useRef<string | undefined>(undefined);
   const generation = useRef(0);
   const pending = useRef(0);
@@ -70,7 +72,7 @@ export function HostedPractice() {
       view={view}
       act={act}
       trouble={error}
-      mode={<Modes practice liveHref="/live" />}
+      mode={<Modes practice liveHref={liveHref} />}
     />
   );
 }

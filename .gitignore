@@ -15,5 +15,6 @@ next-env.d.ts
 .eve-port
 .release.lock
 .publish-demo
+.single-site
 /current
 /previous

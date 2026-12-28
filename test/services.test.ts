@@ -284,3 +284,52 @@ test("a burst of updates while a release is running checks main once more", asyn
   await first;
   assert.equal(attempts, 2);
 });
+
+test("single site forwards only practice data, never owner credentials", async (t) => {
+  const { POST } = await import("../app/practice/route.ts");
+  const old = process.env;
+  process.env = {
+    ...old,
+    HAGGLE_SINGLE_SITE: "yes",
+    HAGGLE_URL: "https://desk.test",
+  };
+  t.after(() => {
+    process.env = old;
+  });
+  let forwarded = 0;
+  t.mock.method(globalThis, "fetch", async (url: string, init: RequestInit) => {
+    assert.equal(url, "http://127.0.0.1:8090/practice");
+    const headers = new Headers(init.headers);
+    assert.equal(headers.has("cookie"), false);
+    assert.equal(headers.has("authorization"), false);
+    assert.equal(init.redirect, "error");
+    forwarded++;
+    return Response.json(
+      { ok: true },
+      { headers: { "Set-Cookie": "never=forward" } },
+    );
+  });
+  const post = (origin: string, body = "{}") =>
+    POST(
+      new Request("https://desk.test/practice", {
+        method: "POST",
+        headers: {
+          origin,
+          "content-type": "application/json",
+          "x-haggle-practice": "1",
+          cookie: "haggle_owner=private",
+          authorization: "secret",
+        },
+        body,
+      }),
+    );
+  assert.equal((await post("https://other.test")).status, 403);
+  assert.equal(
+    (await post("https://desk.test", "a".repeat(65537))).status,
+    413,
+  );
+  const ok = await post("https://desk.test");
+  assert.equal(ok.status, 200);
+  assert.equal(ok.headers.has("set-cookie"), false);
+  assert.equal(forwarded, 1);
+});

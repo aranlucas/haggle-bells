@@ -17,13 +17,20 @@ const Rehearsal = dynamic(
 
 type Session = { guest: true } | { view: View; canPair: boolean };
 
-function MyQuotes({ connected }: { connected: () => Promise<void> }) {
+function MyQuotes({
+  connected,
+  signIn = false,
+}: {
+  connected: () => Promise<void>;
+  signIn?: boolean;
+}) {
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   return (
-    <details className="account" id="my-quotes">
+    <details className="account" id="my-quotes" open={signIn}>
       <summary>
-        <Icon name="safe" /> My quotes <Icon name="down" />
+        <Icon name="safe" /> {signIn ? "Owner sign-in" : "My quotes"}{" "}
+        <Icon name="down" />
       </summary>
       <form
         onSubmit={async (e) => {
@@ -49,9 +56,19 @@ function MyQuotes({ connected }: { connected: () => Promise<void> }) {
         }}
       >
         <p>
-          For saved quotes, choose <b>Connect another browser</b> on your
-          signed-in desk or run <code>npm run code</code> on the server.
-          Practice needs no sign-in.
+          {signIn ? (
+            <>
+              Get a one-time code from <b>Connect another browser</b> on a
+              signed-in desk or run <code>npm run code</code> on the server.
+              Codes expire in five minutes.
+            </>
+          ) : (
+            <>
+              For saved quotes, choose <b>Connect another browser</b> on your
+              signed-in desk or run <code>npm run code</code> on the server.
+              Practice needs no sign-in.
+            </>
+          )}
         </p>
         <div className="row">
           <label>
@@ -144,7 +161,7 @@ async function ask<T>(path: string, data?: unknown): Promise<T> {
 }
 
 /** Refreshes never submit a plan. Ignore late reads and older responses after a newer action. */
-export function Live() {
+export function Live({ singleSite = false }: { singleSite?: boolean }) {
   const [view, setView] = useState<View>();
   const [practice, setPractice] = useState(false);
   const [acting, setActing] = useState(0);
@@ -238,17 +255,25 @@ export function Live() {
   };
 
   if (practice) return <Rehearsal mode={<Modes practice />} />;
-  if (guest && process.env.NEXT_PUBLIC_HAGGLE_PRACTICE_ORIGIN)
+  if (guest && (singleSite || process.env.NEXT_PUBLIC_HAGGLE_PRACTICE_ORIGIN))
     return (
       <>
         <Hero />
         <main>
+          <div className="steps">
+            <Modes
+              practice={false}
+              practiceHref={
+                singleSite
+                  ? "/"
+                  : process.env.NEXT_PUBLIC_HAGGLE_PRACTICE_ORIGIN || "/"
+              }
+            />
+          </div>
           <section className="sheet">
-            <h2>Haggle Bells</h2>
-            <a href={process.env.NEXT_PUBLIC_HAGGLE_PRACTICE_ORIGIN}>
-              Open Practice
-            </a>
+            <h2>Open your live desk</h2>
             <MyQuotes
+              signIn
               connected={async () => {
                 setGuest(false);
                 setTrouble("");
@@ -313,8 +338,10 @@ export function Live() {
           <Modes
             practice={false}
             practiceHref={
-              process.env.NEXT_PUBLIC_HAGGLE_PRACTICE_ORIGIN ||
-              "/?mode=practice"
+              singleSite
+                ? "/"
+                : process.env.NEXT_PUBLIC_HAGGLE_PRACTICE_ORIGIN ||
+                  "/?mode=practice"
             }
             busy={!!busy || acting > 0}
             webOnly={!view.live}
@@ -335,6 +362,17 @@ export function Live() {
         </details>
       )}
       {canPair && <Connect />}
+      {singleSite && (
+        <Do
+          variant="link"
+          run={async () => {
+            await ask("/browser", { action: "logout" });
+            location.replace("/");
+          }}
+        >
+          Sign out of Live
+        </Do>
+      )}
     </Board>
   );
 }

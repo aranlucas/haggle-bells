@@ -1,11 +1,11 @@
 # Deploy Practice and Live from one repository
 
-The public repository is the source for both modes. A [Fly Sprite can expose individual services](https://docs.fly.io/sprites/concepts/services). Keep the default URL authenticated. Only trusted maintainers should be able to merge to `main` because the Sprite runs that code.
+The public repository is the source for both modes. A [Fly Sprite can expose individual services](https://docs.fly.io/sprites/concepts/services). Start with the default URL authenticated. In single-site mode the app enforces owner access and the practice worker stays behind Fly authentication. Only trusted maintainers should be able to merge to `main` because the Sprite runs that code.
 
 | Service    | Port | Access                               | Purpose                                                             |
 | ---------- | ---- | ------------------------------------ | ------------------------------------------------------------------- |
-| `http`     | 8080 | Authenticated                        | The Live desk, owner data, Board and phone                          |
-| `demo`     | 8090 | Public                               | AI Practice sessions and fixed sign-in redirect |
+| `http`     | 8080 | Public in single-site mode           | Practice homepage and owner-only Live desk                          |
+| `demo`     | 8090 | Authenticated in single-site mode    | Isolated Practice worker |
 | `releases` | 8091 | Public endpoint with signed requests | Accept GitHub push notifications                                    |
 
 ## Set up automatic releases
@@ -43,7 +43,13 @@ fly sprites exec -s "$SPRITE" -- sh -ec 'touch "$HOME/haggle-bells/.publish-demo
 
 For a direct return from Live, put the public HTTPS Practice origin without a trailing slash in `.publish-demo` on the Sprite before the next build. An empty marker uses the local rehearsal for that link.
 
-Keep the marker in the desk directory outside Git. It opts the installation into paired releases. Once enabled, the release will stop if the public service configuration or rollback page is missing. Keep the default Sprite URL authenticated.
+Keep the marker in the desk directory outside Git. It opts the installation into paired releases. Once enabled, the release will stop if the public service configuration or rollback page is missing. Keep the default Sprite URL authenticated until the owner checks below pass.
+
+## Use one public address
+
+Deploy a release that supports single-site mode before changing access. On the Sprite, create `$HOME/haggle-bells/.single-site` and restart `http` while it still requires Fly authentication. The launcher disables host-based owner access. Check over loopback that the homepage opens Practice, `/eve/v1/board/session` returns only `{"guest":true}`, and anonymous requests to the Live desk and Board inspector get 401. Verify the Practice action endpoint before switching.
+
+From the operator’s machine run `fly sprites config update -s "$SPRITE" --private-service demo --url-auth public --yes`. The main address serves Practice at `/` and Live at `/?mode=live`. Only the fixed Practice POST handler connects to the isolated worker. The Live desk requires a paired browser. See the [owner code instructions](../README.md). Future releases check both services’ exposure and guest access. Before removing the marker or rolling back to older code, restore Fly authentication on the main URL.
 
 ## What happens on a merge
 

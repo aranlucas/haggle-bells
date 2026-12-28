@@ -2,11 +2,17 @@
 
 **Shop for the same job, even when the first request is a typo.** A crew of elves on a Fly.io Sprite checks the work, reads local shop pages, and makes the calls you approve. The elves show the exact words behind each price, catch missing fees and can ask a shop to beat a comparable offer with one more approval.
 
-**[Try AI Practice](https://demo--haggle-bells--default--lucas-204.sprites.app/)** · [One-minute walkthrough](docs/demo.md) · [Fly.io Hack-mas](https://fly.io/hackmas/)
+**[Try AI Practice](https://haggle-bells-dtpg.sprites.app/)** · [One-minute walkthrough](docs/demo.md) · [Fly.io Hack-mas](https://fly.io/hackmas/)
 
 **Practice** needs no account. Try “Repair a cracked bridge on my acoustic guitar in Tacoma.” Pip sends the job description to a model for questions. Holly looks up real shops. Vercel Board coordinates the work. Practice simulates calls, prices and callbacks without contacting a business. Leave out private information. Each tab gets a temporary server desk that expires after 30 minutes of inactivity. Reloading starts a new session.
 
-**Live** on the same Fly Sprite requires an authorized sign-in. Switching modes never copies a draft, shares quotes or approves a call. To watch real Vercel Board tasks move between agents using a fictional job, run the local practice desk below.
+**Live** on the same site requires an owner sign-in. Choose **Live** and enter the one-time code from a paired browser or the Sprite command below. A code expires after five minutes and grants owner access for 14 days. Keep it private. Use **Sign out of Live** on shared devices.
+
+```sh
+fly sprites exec -s haggle-bells -- sh -c 'cd ~/haggle-bells/current && HAGGLE_DATA="$HOME/haggle-bells/.data" npm run code'
+```
+
+Switching modes never copies a draft, shares quotes or approves a call. To watch real Vercel Board tasks move between agents using a fictional job, run the local practice desk below.
 
 ![A ringing red rotary phone with brass bells and blank price tags on green velvet.](docs/images/cover.jpg)
 

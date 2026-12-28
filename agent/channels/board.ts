@@ -50,6 +50,8 @@ export default defineChannel({
     GET("/eve/v1/board/owner", (request) =>
       answer(async () => {
         const at = await desk();
+        if (process.env["HAGGLE_SINGLE_SITE"] === "yes")
+          return refuse(403, LOCKED);
         const key = new URL(request.url).searchParams.get("key") ?? "";
 
         if (!at.isOwnerKey(key)) {
@@ -93,12 +95,18 @@ export default defineChannel({
         const input = z
           .discriminatedUnion("action", [
             z.strictObject({ action: z.literal("issue") }),
+            z.strictObject({ action: z.literal("logout") }),
             z.strictObject({
               action: z.literal("redeem"),
               code: z.string().regex(/^\d{8}$/),
             }),
           ])
           .parse(await request.json());
+        if (input.action === "logout")
+          return Response.json(
+            { connected: false },
+            { headers: { ...HEADERS, "Set-Cookie": at.ownerCookie(true) } },
+          );
         if (input.action === "issue") {
           if (!at.hasCookie(request)) return refuse(401, LOCKED);
           return Response.json(await at.issueCode(), { headers: HEADERS });
@@ -141,7 +149,9 @@ export default defineChannel({
 
         await at.signIn.finish(new URL(request.url).searchParams);
 
-        return go("/");
+        return go(
+          process.env["HAGGLE_SINGLE_SITE"] === "yes" ? "/?mode=live" : "/",
+        );
       }),
     ),
     POST("/eve/v1/board/do/:action", (request, { params }) =>

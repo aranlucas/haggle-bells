@@ -252,7 +252,7 @@ async function until<T>(
   throw new Error(`Timed out waiting for ${what}.\n${log}`);
 }
 
-async function start(): Promise<void> {
+async function start(singleSite = false): Promise<void> {
   const port = 20_000 + Math.floor(Math.random() * 20_000);
   base = `http://127.0.0.1:${port}`;
   agent = spawn(
@@ -268,6 +268,7 @@ async function start(): Promise<void> {
         HAGGLE_CALLER: "Sam Rivera",
         HAGGLE_DATA: path.join(directory, "data"),
         HAGGLE_PRIVATE_ADDRESS: "yes",
+        HAGGLE_SINGLE_SITE: singleSite ? "yes" : "no",
         HAGGLE_SEARCH_MCP_URL: search.url,
         HAGGLE_RELEASE: "a".repeat(40),
       },
@@ -539,6 +540,20 @@ test("on a private address the host's own sign-in is enough, but only from this 
   // The address is made public: strangers now get straight through to the app, so it locks.
   await restart(false);
   assert.equal((await get("", {})).status, 401);
+});
+
+test("single site requires a paired browser even when the host claims to be private", async () => {
+  await stop();
+  world.guarded = true;
+  await start(true);
+  assert.deepEqual(await (await get("/session", {})).json(), { guest: true });
+  assert.equal((await get("", {})).status, 401);
+  assert.equal((await get("/owner?key=" + key, {})).status, 403);
+  assert.equal((await press("approve", {}, { cookie: "" })).status, 401);
+  assert.equal((await get("")).status, 200);
+  const logout = await browser({ action: "logout" }, cookie());
+  assert.match(logout.headers.get("set-cookie") ?? "", /Max-Age=0/);
+  await restart(false);
 });
 
 test("the plain language form can find real-page candidates before DIGITS sign-in", async () => {

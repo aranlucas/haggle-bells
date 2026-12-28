@@ -21,32 +21,43 @@ if [[ -s "$root/.publish-demo" ]]; then
     { echo "Invalid public Practice origin." >&2; exit 1; }
 fi
 
+# One public app, with the simulation worker behind Fly authentication.
+http_access=authenticated
+demo_access=public
+if [[ -f "$root/.single-site" ]]; then
+  [[ $publish == true ]] || exit 1
+  http_access=public
+  demo_access=authenticated
+  practice_origin=""
+fi
+
 # Read only the existing service definition. Its credentials and owner data
 # stay on the Sprite. An accidentally public URL must never gain owner access.
 check_service() {
-  sprite-env services get http </dev/null | jq -e --arg root "$root" '
-    .service | .exposure == "authenticated" and .desired_state == "running" and
+  sprite-env services get http </dev/null | jq -e --arg root "$root" --arg access "$http_access" '
+    .service | .exposure == $access and .desired_state == "running" and
     .endpoint.port == 8080 and .process.cwd == $root and
     .process.shell == ($root + "/sprite-start.sh") and
     (.process.env | .HAGGLE_DATA == ($root + "/.data") and
       .HAGGLE_PRIVATE_ADDRESS == "yes" and (.HAGGLE_URL | startswith("https://")) and
       (.HAGGLE_MODEL_URL | length > 0) and .HAGGLE_PRACTICE != "yes" and
       .HAGGLE_LOCAL_DEMO == null)' >/dev/null ||
-    { echo "Expected the existing private http service. Leaving it unchanged." >&2; return 1; }
+    { echo "Unexpected http service access. Leaving it unchanged." >&2; return 1; }
   if [[ $publish == true ]]; then
     login=$(sprite-env services get http </dev/null | jq -er '.service.process.env.HAGGLE_URL | rtrimstr("/")')
     # Practice may get just the same credential-free model connector. Never
     # copy a token, gateway, data path or the Live service environment.
     connector=$({ sprite-env services get http </dev/null; sprite-env services get demo </dev/null; } |
-      jq -ser --arg root "$root" --arg login "$login" '
+      jq -ser --arg root "$root" --arg login "$login" --arg access "$demo_access" '
       .[0].service.process.env.HAGGLE_MODEL_URL as $model |
-      .[1].service | select(.exposure == "public" and .desired_state == "running" and
+      .[1].service | select(.exposure == $access and .desired_state == "running" and
       .endpoint.port == 8090 and .process.cwd == ($root + "/current/dist-demo") and
       .process.shell == "exec node serve-demo.mjs" and
       (.process.env == {HAGGLE_LIVE_ORIGIN: $login} or
        .process.env == {HAGGLE_LIVE_ORIGIN: $login, HAGGLE_QUESTIONS_URL: $model})) |
       .process.env.HAGGLE_QUESTIONS_URL // ""') ||
-      { echo "Unexpected public practice service. Leaving both services unchanged." >&2; return 1; }
+      { echo "Unexpected practice service. Leaving both services unchanged." >&2; return 1; }
+    if [[ "$http_access" == public && -z "$connector" ]]; then return 1; fi
   fi
 }
 check_service
@@ -244,12 +255,17 @@ if [[ $publish == true ]]; then
   demo_switched=true
   restart_demo "$sha"
   check_service
-  echo "Verified public Practice for $sha."
+  if [[ "$http_access" == public ]]; then
+    curl -fsS --max-time 10 http://127.0.0.1:8080/eve/v1/board/session | jq -e '. == {"guest":true}' >/dev/null
+    [[ $(curl -s --max-time 5 -o /dev/null -w '%{http_code}' http://127.0.0.1:8080/eve/v1/board) == 401 ]]
+    [[ $(curl -s --max-time 5 -o /dev/null -w '%{http_code}' -X POST -H "Origin: $login" -H 'Content-Type: application/json' -H 'X-Haggle-Practice: 1' -d '{"action":"view"}' http://127.0.0.1:8080/practice) == 410 ]]
+  fi
+  echo "Verified Practice for $sha."
 fi
 if [[ -n $old ]]; then swap_link "$old" previous; fi
 cp .deployed-commit "$root/.deployed-commit"
 switched=false
-echo "Serving $sha on the authenticated Sprite."
+echo "Serving $sha on the Sprite."
 
 # Retain the last working release and the original in-place installation.
 for dir in "$store"/app-*; do

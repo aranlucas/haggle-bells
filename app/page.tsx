@@ -1,5 +1,15 @@
 import { Live } from "./_components/live.tsx";
+import { HostedPractice } from "./_components/hosted.tsx";
 
-export default function Page() {
-  return <Live />;
+export const dynamic = "force-dynamic";
+
+export default async function Page({
+  searchParams,
+}: {
+  searchParams: Promise<{ mode?: string }>;
+}) {
+  const singleSite = process.env.HAGGLE_SINGLE_SITE === "yes";
+  if (singleSite && (await searchParams).mode !== "live")
+    return <HostedPractice liveHref="/?mode=live" />;
+  return <Live singleSite={singleSite} />;
 }

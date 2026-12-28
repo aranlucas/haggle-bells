@@ -6,7 +6,7 @@ Haggle Bells is a personal quote shopper for [Fly.io Hack-mas](https://fly.io/ha
 
 ## Try it without calling a shop
 
-[Open the public practice desk](https://demo--haggle-bells--default--lucas-204.sprites.app/) and stay in **Practice** for the full walkthrough. Pip sends a short job description to a model for questions. Use fictional details. Each tab uses a temporary server desk. Real shop research and AI-simulated quotes vary by run. The desk expires after 30 minutes of inactivity. **Live** opens the Sprite’s sign-in gate for authorized users. You can complete the demo without signing in.
+[Open the public practice desk](https://haggle-bells-dtpg.sprites.app/) and stay in **Practice** for the full walkthrough. Pip sends a short job description to a model for questions. Use fictional details. Each tab uses a temporary server desk. Real shop research and AI-simulated quotes vary by run. The desk expires after 30 minutes of inactivity. **Live** asks for a one-time owner code on the same site. You can complete the demo without signing in.
 
 Use Node 24 or newer. From the repository root, run `npm ci` once, then `npm run build:preview`. Open `dist-preview/index.html` in a browser. It works offline, uses fictional shops and prices, and forgets the run when you reload.
 
