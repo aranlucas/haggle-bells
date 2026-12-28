@@ -630,7 +630,7 @@ test("callers report only what happened on their call", async () => {
   );
 
   // A caller claims another shop's quote only when the plan allowed that one and the caller said it.
-  assert.match(textOf(posts[3]!), /real \$620 quote from another shop/);
+  assert.match(textOf(posts[3]!), /simulated \$620 quote from another shop/);
   assert.doesNotMatch(
     posts
       .slice(0, 3)

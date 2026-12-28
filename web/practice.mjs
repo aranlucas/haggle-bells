@@ -16,6 +16,23 @@ async function localPort() {
   return port;
 }
 
+const web = !process.argv.includes("--offline");
+const researchKeys = [
+  "HAGGLE_MODEL_URL",
+  "ZEROROUTER_ROOT",
+  "ZEROROUTER_API_KEY",
+  "HAGGLE_PINECONE_RERANK_URL",
+  "HAGGLE_PRIVATE_TRANSCRIPTS",
+];
+if (
+  web &&
+  !process.env.HAGGLE_MODEL_URL &&
+  !(process.env.ZEROROUTER_ROOT && process.env.ZEROROUTER_API_KEY)
+)
+  throw new Error(
+    "Web practice needs HAGGLE_MODEL_URL or ZEROROUTER_ROOT and ZEROROUTER_API_KEY.",
+  );
+
 // Next embeds the Eve proxy port at build time. A fresh build keeps a practice
 // desk separate even if a live agent is using the default port and checkout.
 const [port, backend] = await Promise.all([localPort(), localPort()]);
@@ -23,13 +40,20 @@ const url = "http://localhost:" + port;
 const cwd = await mkdtemp(join(tmpdir(), "haggle-build-"));
 const data = await mkdtemp(join(tmpdir(), "haggle-practice-"));
 const env = {
+  ...(web
+    ? Object.fromEntries(
+        researchKeys
+          .filter((k) => process.env[k])
+          .map((k) => [k, process.env[k]]),
+      )
+    : {}),
   ...Object.fromEntries(
     ["PATH", "HOME", "TMPDIR", "TEMP", "TMP", "SystemRoot", "USERPROFILE"].map(
       (k) => [k, process.env[k]],
     ),
   ),
   HAGGLE_DATA: data,
-  HAGGLE_PRACTICE: "yes",
+  HAGGLE_PRACTICE: web ? "web" : "yes",
   HAGGLE_LOCAL_DEMO: "yes",
   HAGGLE_URL: url,
   HAGGLE_PACE: "160",
@@ -70,7 +94,7 @@ async function ready() {
     ).catch(() => null);
     if (response?.ok) {
       const board = await response.json();
-      if (board.offline !== true || board.live !== false)
+      if (board.offline !== !web || board.live !== false || !board.simulated)
         throw new Error("The agent did not confirm practice mode.");
       return;
     }
@@ -114,7 +138,9 @@ try {
       await Promise.race([ready(), ended]);
       if (!stopping && child.exitCode === null) {
         console.log(
-          "\nFictional shops only. Open this private practice desk on this computer.\n" +
+          (web
+            ? "\nReal web search. Simulated calls and prices.\n"
+            : "\nFictional shops only. Open this private practice desk on this computer.\n") +
             url +
             "/\n\nPress Ctrl+C to close the desk and clear this practice session.\n",
         );

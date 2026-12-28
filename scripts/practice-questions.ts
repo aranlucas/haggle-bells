@@ -1,4 +1,5 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
+import { practiceHandler } from "./practice-session.ts";
 import { practicePlanner } from "../agent/lib/pip.ts";
 import { checkPlan, questionInput, type Planner } from "../src/questions.ts";
 
@@ -84,5 +85,9 @@ export function questionsFor(plan: Planner) {
   };
 }
 
-export const connect = (endpoint: string) =>
-  questionsFor(practicePlanner(endpoint));
+export function connect(endpoint: string) {
+  const questions = questionsFor(practicePlanner(endpoint));
+  const practice = practiceHandler();
+  return (req: IncomingMessage, res: ServerResponse) =>
+    req.url === "/practice" ? practice(req, res) : questions(req, res);
+}

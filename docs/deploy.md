@@ -5,7 +5,7 @@ The public repository is the source for both modes. A [Fly Sprite can expose ind
 | Service    | Port | Access                               | Purpose                                                             |
 | ---------- | ---- | ------------------------------------ | ------------------------------------------------------------------- |
 | `http`     | 8080 | Authenticated                        | The Live desk, owner data, Board and phone                          |
-| `demo`     | 8090 | Public                               | Practice page, optional question planner and fixed sign-in redirect |
+| `demo`     | 8090 | Public                               | AI Practice sessions and fixed sign-in redirect |
 | `releases` | 8091 | Public endpoint with signed requests | Accept GitHub push notifications                                    |
 
 ## Set up automatic releases
@@ -34,7 +34,7 @@ fly sprites services register -s "$SPRITE" demo --port 8090 --protocol http \
   --env HAGGLE_LIVE_ORIGIN="$LIVE_ORIGIN"
 ```
 
-To enable tailored questions, also pass `--env HAGGLE_QUESTIONS_URL="$MODEL_CONNECTOR"` with the same credential-free model connector URL used for Live. Never pass a key or the Live environment. Verify the page over loopback on port 8090 before exposing it. GET and HEAD serve the index and the exact path `/live` redirects to sign-in. When enabled, POST `/questions` accepts only a short job and control names. It has no access to the desk’s tools. The planner runs once per fresh request, times out after 12 seconds and falls back to the form. The service limits concurrent requests to four, with eight per client per minute, 30 per minute overall and 300 per hour. The offline `npm run build:preview` export works without network access.
+Pass `--env HAGGLE_QUESTIONS_URL="$MODEL_CONNECTOR"` with the same credential-free connector URL used for Live. It must support chat and search. Never pass a key or the Live environment. Verify the page over loopback on port 8090 before exposing it. GET and HEAD serve the index and the exact path `/live` redirects to sign-in. POST `/practice` accepts typed desk actions and returns a random per-tab token. Each desk uses its own temporary directory and Board. Inactive sessions expire after 30 minutes. The demo never exposes the private Board inspector, owner routes or phone gateway. AI intake and simulated calls fail explicitly when the model is unavailable. The offline `npm run build:preview` export works without network access.
 
 ```sh
 fly sprites config update -s "$SPRITE" --public-service demo --yes

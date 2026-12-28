@@ -192,10 +192,15 @@ export function Live() {
     !!view?.reviewing ||
     view?.work?.phase === "researching" ||
     view?.plans.some((p) => p.state === "calling");
-  const delay = busy ? (view?.offline ? 230 : 850) : 3300;
+  const delay = busy ? (view?.simulated ? 230 : 850) : 3300;
   useEffect(() => {
     // Do not read the private session, even with an existing owner cookie.
     if (new URLSearchParams(location.search).get("mode") === "practice") {
+      const origin = process.env.NEXT_PUBLIC_HAGGLE_PRACTICE_ORIGIN;
+      if (origin) {
+        location.replace(origin);
+        return;
+      }
       setPractice(true);
       return;
     }
@@ -233,6 +238,26 @@ export function Live() {
   };
 
   if (practice) return <Rehearsal mode={<Modes practice />} />;
+  if (guest && process.env.NEXT_PUBLIC_HAGGLE_PRACTICE_ORIGIN)
+    return (
+      <>
+        <Hero />
+        <main>
+          <section className="sheet">
+            <h2>Haggle Bells</h2>
+            <a href={process.env.NEXT_PUBLIC_HAGGLE_PRACTICE_ORIGIN}>
+              Open Practice
+            </a>
+            <MyQuotes
+              connected={async () => {
+                setGuest(false);
+                setTrouble("");
+              }}
+            />
+          </section>
+        </main>
+      </>
+    );
   if (guest)
     return (
       <Rehearsal
@@ -284,7 +309,7 @@ export function Live() {
       act={act}
       trouble={trouble}
       mode={
-        !view.offline ? (
+        !view.simulated ? (
           <Modes
             practice={false}
             practiceHref={

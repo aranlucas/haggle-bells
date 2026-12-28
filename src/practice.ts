@@ -40,7 +40,13 @@ export const practiceJob: Job = {
   ceiling: 70_000,
 };
 
-interface Script {
+export type ShopResponse = (
+  business: Business,
+  signal?: AbortSignal,
+) => Promise<PracticeScript>;
+
+export interface PracticeScript {
+  callback?: string;
   base: number;
   fee?: { label: string; cents: number };
   hidden?: { label: string; cents: number };
@@ -121,7 +127,7 @@ export function practiceResearch(brief: SearchBrief): Research {
   };
 }
 
-const scripts: Record<string, Script> = {
+const scripts: Record<string, PracticeScript> = {
   sample0: {
     base: 32_000,
     fee: { label: "shop supplies and tax", cents: 2_500 },
@@ -186,7 +192,7 @@ const reach = (job: Job) =>
 type Say = (speaker: Line["speaker"], text: string) => Promise<void>;
 
 /** Rehearse the same decision with the owner's own optional items on a non-brake job. */
-function adapt(script: Script, id: string, job: Job): Script {
+function adapt(script: PracticeScript, id: string, job: Job): PracticeScript {
   if (
     !id.startsWith("sample") ||
     !job.scope.some((item) => item.key === "work")
@@ -235,7 +241,10 @@ const listed = (items: string[]) =>
 export class PracticeCaller implements Caller {
   private readonly pace: number;
 
-  constructor(pace = 0) {
+  private readonly scenario: ShopResponse | undefined;
+
+  constructor(pace = 0, scenario?: ShopResponse) {
+    this.scenario = scenario;
     this.pace = pace;
   }
 
@@ -245,17 +254,30 @@ export class PracticeCaller implements Caller {
     onLine: (line: Line) => void,
     job: Job,
     signal?: AbortSignal,
+    progress?: (message?: string) => void,
   ): Promise<CallResult> {
     // The made-up shops have their own lines. Any other shop borrows one, picked by its number.
-    const all = Object.values(scripts) as [Script, ...Script[]];
+    const all = Object.values(scripts) as [PracticeScript, ...PracticeScript[]];
     const known = scripts[business.id];
-    const script = known
-      ? adapt(known, business.id, job)
-      : {
-          ...(all[Number(business.phone.slice(-2)) % all.length] ?? all[0]),
-          extras: {},
-          grumble: `${business.name}, how can I help?`,
-        };
+    let generated: PracticeScript | undefined;
+    if (this.scenario) {
+      progress?.("Preparing the simulated shop response…");
+      try {
+        generated = await this.scenario(business, signal);
+      } finally {
+        progress?.();
+      }
+      signal?.throwIfAborted();
+    }
+    const script =
+      generated ??
+      (known
+        ? adapt(known, business.id, job)
+        : {
+            ...(all[Number(business.phone.slice(-2)) % all.length] ?? all[0]),
+            extras: {},
+            grumble: `${business.name}, how can I help?`,
+          });
 
     const lines: Line[] = [];
     const say: Say = async (speaker, text) => {
@@ -281,7 +303,7 @@ export class PracticeCaller implements Caller {
 }
 
 async function quote(
-  script: Script,
+  script: PracticeScript,
   full: number,
   say: Say,
   plan: CallPlan,
@@ -338,7 +360,7 @@ async function quote(
     await say(
       "business",
       price
-        ? plan.businessId.startsWith("sample")
+        ? script.callback || plan.businessId.startsWith("sample")
           ? `For ${extra.label}, add ${price} including ${job.scope.some((s) => s.key === "labor") ? "labor and tax" : "fees and tax"}.`
           : `${extra.label} would be ${price}.`
         : "I can’t quote that part yet.",
@@ -367,7 +389,7 @@ async function quote(
 }
 
 async function bargain(
-  script: Script,
+  script: PracticeScript,
   full: number,
   say: Say,
   plan: CallPlan,
@@ -380,7 +402,7 @@ async function bargain(
     ...covers(job),
   };
   await say("agent", plan.opening);
-  await say("business", "Make it quick.");
+  await say("business", script.callback ?? "Make it quick.");
 
   if (script.hidden) {
     await say("agent", plan.asks[0] ?? "What is the extra for?");

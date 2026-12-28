@@ -2,11 +2,9 @@
 
 **Shop for the same job, even when the first request is a typo.** A crew of elves on a Fly.io Sprite checks the work, reads local shop pages, and makes the calls you approve. The elves show the exact words behind each price, catch missing fees and can ask a shop to beat a comparable offer with one more approval.
 
-**[Play the fictional demo](https://demo--haggle-bells--default--lucas-204.sprites.app/)** · [One-minute walkthrough](docs/demo.md) · [Fly.io Hack-mas](https://fly.io/hackmas/)
+**[Try AI Practice](https://demo--haggle-bells--default--lucas-204.sprites.app/)** · [One-minute walkthrough](docs/demo.md) · [Fly.io Hack-mas](https://fly.io/hackmas/)
 
-Would you take a $279 brake job over a $315 one? Follow the missing $30, check what each shop included, then let the crew ask for a price match. Toggle **What if I need rotors?** to see why the choice changes.
-
-**Practice** needs no account. Try “Repair a cracked bridge on my acoustic guitar in Tacoma.” When you choose **Check my request**, Pip sends the job description and available form fields to a model on the Sprite’s connector. Use fictional details and leave out private information. Your answers, fictional shops, calls and quotes stay in the tab. Reloading clears the run.
+**Practice** needs no account. Try “Repair a cracked bridge on my acoustic guitar in Tacoma.” Pip sends the job description to a model for questions. Holly looks up real shops. Vercel Board coordinates the work. Practice simulates calls, prices and callbacks without contacting a business. Leave out private information. Each tab gets a temporary server desk that expires after 30 minutes of inactivity. Reloading starts a new session.
 
 **Live** on the same Fly Sprite requires an authorized sign-in. Switching modes never copies a draft, shares quotes or approves a call. To watch real Vercel Board tasks move between agents using a fictional job, run the local practice desk below.
 
@@ -14,26 +12,34 @@ Would you take a $279 brake job over a $315 one? Follow the missing $30, check w
 
 ## Try it privately
 
-Use Node 24 or newer. From a fresh checkout, run the following commands.
+Use Node 24 or newer and configure the model and search connector described below. From a fresh checkout, run the following commands.
 
 ```sh
 npm ci
 npm run practice
 ```
 
-Open the local address printed in that terminal. Each launch starts a fresh loopback-only practice desk with real [Vercel Board](https://vercel.com/docs/board) tasks, fictional shops, simulated calls and no keys. Other browsers on this machine can see that practice run. Ctrl+C closes the server and removes its temporary session.
+Open the local address printed in that terminal. Each launch starts a fresh loopback-only practice desk with real [Vercel Board](https://vercel.com/docs/board) tasks, web research and AI-simulated calls. For a separate scripted offline exercise, explicitly run `npm run practice -- --offline`. Other browsers on this machine can see that practice run. Ctrl+C closes the server and removes its temporary session.
 
 For the portable offline version, run `npm run build:preview` and open `dist-preview/index.html` directly in a browser. This one file includes its fonts, artwork and scripts. No server, Board service, network or phone client is needed. Its local notes disappear on refresh.
 
-Choose **Try the Subaru example**, then **Check my request**. Answer “Seattle, installed, I’m not sure if I need rotors.” Open a shop, check the script, and run the practice calls. Look at the $279 offer before picking a winner. Try the separately reviewed price match, then toggle **What if I need rotors?** to see how the decision changes. **New request** opens a blank workflow. Use **My requests** to resume another request with its last submitted details, calls and quotes. Unsubmitted descriptions stay in the current tab. **Reset** clears only the selected request.
+Choose **Try the Subaru example**, then **Check my request**. Answer “Seattle, installed, I’m not sure if I need rotors.” Open a shop, check the script, and run the practice calls. Compare the totals before picking a winner. Try the separately reviewed price match, then toggle **What if I need rotors?** to see how the decision changes. **New request** opens a blank workflow. Use **My requests** to resume another request with its last submitted details, calls and quotes. Unsubmitted descriptions stay in the current tab. **Reset** clears only the selected request.
 
 ## How the crew works
 
-- **Pip** uses the Vercel AI SDK to suggest a trade and up to three questions when you start a job. An [oil change](docs/demo.md#try-a-different-job) might need oil type and filter preference. A guitar repair might need string type. A complete request can go straight to review. Pick an answer, write your own or skip an optional one. Confirmed details follow every shop and callback. The offline builds and model outages use the editable form with built-in prompts.
+- **Pip** uses the Vercel AI SDK to suggest a trade and up to three questions when you start a job. An [oil change](docs/demo.md#try-a-different-job) might need oil type and filter preference. A guitar repair might need string type. A complete request can go straight to review. Pick an answer, write your own or skip an optional one. Confirmed details follow every shop and callback. AI Practice reports model failures so you can retry. The offline exercise uses built-in prompts.
 - **The desk** validates the answers and keeps required choices explicit. For the [US 2020 Forester](https://www.subaru.com/services/vehicles/pdf/trimComparison/2020/FOR#page=4), rear brakes use discs. “I'm not sure” asks about inspection, its cost and a separate installed price for both rotors if needed. Other vehicles require the shop to confirm fit.
 - **Holly** claims the research task after the scope report. ZeroRouter searches use a service, area and any requested public business names. The site reader checks service, locality, a published local number, ambiguity and duplicate listings. A ZIP search can miss shops just across the boundary. Review the links, switch to a town or add an owner-confirmed main line. A listing proves neither a price nor availability.
 - **Tinsel, Nutmeg and Figgy** each handle a shop. The server checks the owner's reviewed number, scope, script and permissions. It saves the call and verifies the handoff before dialing. Starts are serial. You can drop a waiting shop or stop a round.
 - **Clove** reviews the callers’ reports and the underlying evidence. A recent price for the full job can back a match. Missing work, conditional estimates and unsupported fees stay visible for clarification. Optional prices never count as common totals. The what-if control uses only explicit additional prices and labels the sums as calculations.
+
+## Practice with real shop research
+
+With the search connector or direct key configured as described below, run `npm run practice`. This starts a temporary local desk with real model questions, shop research, Vercel Board tasks, approvals, and price comparisons. Only the phone conversations are simulated, including all prices, availability and callbacks. These are not offers from the listed businesses. Job details go to the configured model and public search terms go to search. No phone credentials are passed to the launcher’s child processes.
+
+After you approve a simulated call, the model gets the requested work and optional items to invent a shop response, itemized prices and a negotiation limit. The desk calculates the total and saves the fictional terms for callbacks. A timeout or invalid response fails the simulation without creating a quote. The model has no dialing tools. The separate transcript summary setting still applies.
+
+For a persistent private desk, set `HAGGLE_PRACTICE=web`. This ignores the phone gateway and keeps practice data separate from live, web-only, and offline sessions. The public demo uses the same web practice workflow with separate temporary storage per tab.
 
 ## Live search without a phone
 
@@ -56,7 +62,7 @@ Use a dedicated, private Sprite. Install Node 24+, copy the checkout, run `npm c
 
 **Optional Pinecone ranking.** In the [Fly dashboard](https://fly.io/dashboard), open Sprites → Connectors → Add connector → Pinecone. Configure a key with inference access there, authorize the private Sprite and test the connector’s API Usage example. Set `HAGGLE_PINECONE_RERANK_URL` in the desk service to the full gateway URL for [POST /rerank](https://docs.pinecone.io/reference/api/2026-04/inference/rerank). Keep the key in Fly. No vector index is needed.
 
-When at least two candidate pages remain, Holly sends the public service and area plus search titles and snippets to Pinecone. The request excludes the private draft, budget, call transcripts and page URLs. Pinecone’s order determines which pages get read first within the 12-page limit, with at most two per site. Each shop still has to pass the same page checks. To verify, run a web-only search and open **Checked the shortlist** on the Board. It reports whether Pinecone ranked the results or the original order was used after a failure. Leaving the setting unset disables ranking. Practice never calls Pinecone.
+When at least two candidate pages remain, Holly sends the public service and area plus search titles and snippets to Pinecone. The request excludes the private draft, budget, call transcripts and page URLs. Pinecone’s order determines which pages get read first within the 12-page limit, with at most two per site. Each shop still has to pass the same page checks. To verify, run a web-only search and open **Checked the shortlist** on the Board. It reports whether Pinecone ranked the results or the original order was used after a failure. Leaving the setting unset disables ranking. Offline practice never calls Pinecone.
 
 Set `HAGGLE_URL` to the exact private HTTPS origin, `PORT=8080` and `HAGGLE_DATA` to an owner-only persistent directory. Run `npm run build` with the service environment, then use `./sprite-start.sh` as the service on port 8080. The launcher clears a leftover Eve process for this desk after an interrupted run. Use one process per desk. If setting `EVE_NEXT_PRODUCTION_PORT`, use the same value at build and runtime.
 

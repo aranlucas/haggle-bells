@@ -56,11 +56,14 @@ export class Callboard {
   private generation = 0;
   failed = false;
 
-  constructor(data: string, live: boolean, offline = !live) {
+  constructor(
+    data: string,
+    channel: "calls" | "practice" | "practice-web" | "research",
+  ) {
     this.team = board({
       backend: local({ dir: path.join(data, "callboard") }),
     });
-    this.channel = live ? "calls" : offline ? "practice" : "research";
+    this.channel = channel;
     this.crew = new Crew(this.team, this.channel);
     this.page = inspector({ board: this.team, basePath: CALLBOARD });
   }
@@ -71,7 +74,9 @@ export class Callboard {
       await this.team.post(this.channel, {
         id: job.id,
         text: plain(
-          this.channel === "practice" ? "Practice · " + job.title : job.title,
+          this.channel.startsWith("practice")
+            ? "Practice · " + job.title
+            : job.title,
         ),
       })
     ).id;
@@ -362,13 +367,11 @@ export class Callboard {
     const id =
       existing ??
       (
-        await this.team
-          .as(by)
-          .reply(root, {
-            id: post.id,
-            text: plain(textOf(post, await this.words(state, post))),
-            labels,
-          })
+        await this.team.as(by).reply(root, {
+          id: post.id,
+          text: plain(textOf(post, await this.words(state, post))),
+          labels,
+        })
       ).id;
     if (
       state.records.some(

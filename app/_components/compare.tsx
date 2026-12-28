@@ -65,8 +65,8 @@ function Callback({
         {source && plan.leverage ? (
           <>
             <b>
-              {view.offline ? "Fictional practice offer" : "Same-work offer"} ·{" "}
-              {source.name}
+              {view.simulated ? "Fictional practice offer" : "Same-work offer"}{" "}
+              · {source.name}
             </b>
             <blockquote>“{source.proof}”</blockquote>
             <p>
@@ -96,7 +96,7 @@ function Callback({
             disabled={!!view.boardError || !!view.reviewing}
             run={() => act("approve", approval(plan))}
           >
-            {view.offline ? "Run practice callback" : "Approve one callback"}{" "}
+            {view.simulated ? "Run practice callback" : "Approve one callback"}{" "}
             <Icon name="next" />
           </Do>
         ) : (
@@ -174,7 +174,7 @@ function QuoteRow({
             <span>
               {name}
               <small>
-                {view.offline && "Practice · "}
+                {view.simulated && "Practice · "}
                 {open ? "Hide details" : "See details"} <Icon name="down" />
               </small>
             </span>
@@ -185,7 +185,7 @@ function QuoteRow({
             <span>
               {name}
               <small>
-                {by} · {view.offline ? "Practice call" : "Shop call"}
+                {by} · {view.simulated ? "Practice call" : "Shop call"}
               </small>
             </span>
           </div>
@@ -370,7 +370,7 @@ export function Compare({ view, act }: Props) {
   ) {
     return <Callback view={view} act={act} plan={reviewing} back={back} />;
   }
-  const source = view.offline
+  const source = view.simulated
     ? "Practice · Fictional prices"
     : "Live call results";
   return (
@@ -402,7 +402,9 @@ export function Compare({ view, act }: Props) {
       )}
       <div className="row lens">
         <b>
-          <span className={view.offline ? "fiction" : undefined}>{source}</span>{" "}
+          <span className={view.simulated ? "fiction" : undefined}>
+            {source}
+          </span>{" "}
           · Clove’s review
         </b>
         {!!options.length && !choice && (

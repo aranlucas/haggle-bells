@@ -2,7 +2,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { gzipSync } from "node:zlib";
 
-// Fixed document, optional question planner and a sign-in redirect. Never
+// Practice document, isolated practice actions and a sign-in redirect. Never
 // expose the filesystem or proxy a request to the private service.
 /** @param {import("node:http").RequestListener} [questions] */
 export function demoServer(html, liveOrigin = "", revision = "", questions) {
@@ -20,7 +20,8 @@ export function demoServer(html, liveOrigin = "", revision = "", questions) {
   }
   const compressed = gzipSync(html);
   return createServer((req, res) => {
-    if (questions && req.url === "/questions") return questions(req, res);
+    if (questions && (req.url === "/questions" || req.url === "/practice"))
+      return questions(req, res);
     const path = req.url.split("?")[0];
     const signingIn = !!login && req.url === "/live";
     if (!signingIn && path !== "/" && path !== "/index.html")
@@ -64,6 +65,13 @@ if (import.meta.main) {
     ? readFileSync(marker, "utf8").trim()
     : "";
   const url = process.env.HAGGLE_QUESTIONS_URL;
+  if (url) {
+    process.env.HAGGLE_MODEL_URL = url;
+    process.env.HAGGLE_PRACTICE = "web";
+    process.env.HAGGLE_PACE = "350";
+    delete process.env.HAGGLE_GATEWAY;
+    delete process.env.ZEROROUTER_API_KEY;
+  }
   const questions = url
     ? (await import(new URL("./pip.mjs", import.meta.url).href)).connect(url)
     : undefined;

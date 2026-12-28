@@ -14,7 +14,7 @@ export default defineTool({
     return {
       ...requestStatus(view),
       job: view.title || view.work?.scopeTask?.summary || "none yet",
-      practice: view.offline,
+      practice: view.simulated,
       discussion: view.posts
         ?.slice(-20)
         .map(({ by, about, text }) => ({ by, about, text })),

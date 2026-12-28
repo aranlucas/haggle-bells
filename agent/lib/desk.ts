@@ -15,7 +15,6 @@ import {
   practiceResearch,
 } from "../../src/practice.ts";
 import { PrivateFile, same, SignIn, type Grant } from "../../src/signin.ts";
-import type { Caller } from "../../src/types.ts";
 import {
   emptyView,
   requestSummary,
@@ -37,10 +36,12 @@ import { digest } from "./crew.ts";
 import { Callboard, CALLBOARD } from "./callboard.ts";
 import {
   callAgentFetch,
+  model,
   planQuestions,
   readPage,
   searchWeb,
 } from "./external.ts";
+import { shopResponses } from "./simulation.ts";
 import { rankPages } from "./pinecone.ts";
 
 const web = { search: searchWeb, read: readPage, rank: rankPages };
@@ -52,7 +53,7 @@ type Saved = (State | { job?: never }) & { work?: Work };
 // Browsers share cookies across localhost ports. A practice launch must never
 // replace the owner's sign-in for another desk in the same browser.
 const practicePort =
-  process.env["HAGGLE_PRACTICE"] === "yes" &&
+  ["yes", "web"].includes(process.env["HAGGLE_PRACTICE"] ?? "") &&
   process.env["HAGGLE_URL"]?.match(/^http:\/\/localhost:(\d+)\/?$/)?.[1];
 export const OWNER_COOKIE = practicePort
   ? "haggle_practice_" + practicePort
@@ -73,7 +74,7 @@ export class Desk {
   ).replace(/\/$/, "");
   readonly signIn: SignIn | undefined;
   private readonly live: boolean;
-  private readonly data = process.env["HAGGLE_DATA"] ?? ".data";
+  private readonly data: string;
   private readonly board: PrivateFile<SavedDesk>;
   private history: Saved[] = [];
   private readonly place: PrivateFile<{ near: string }>;
@@ -83,7 +84,8 @@ export class Desk {
   private changing = false;
   private storageFault = false;
   readonly offline: boolean;
-  private readonly caller: Caller;
+  private readonly simulated: boolean;
+
   /** The real call agent. Practice has none. */
   private readonly phone: DigitsCaller | undefined;
   private haggle: Haggle | undefined;
@@ -98,15 +100,27 @@ export class Desk {
   private guarded: { until: number; answer: Promise<boolean> } | undefined;
   private writing: Promise<void> = Promise.resolve();
 
-  private constructor() {
-    const practice = process.env["HAGGLE_PRACTICE"] === "yes";
-    const gateway = practice
-      ? undefined
-      : process.env["HAGGLE_GATEWAY"]?.trim().replace(/\/$/, "") || undefined;
+  private constructor(sessionDir?: string) {
+    this.data = sessionDir ?? process.env["HAGGLE_DATA"] ?? ".data";
+    const practice = !sessionDir && process.env["HAGGLE_PRACTICE"] === "yes";
+    const webPractice =
+      !!sessionDir || process.env["HAGGLE_PRACTICE"] === "web";
+    const gateway =
+      practice || webPractice
+        ? undefined
+        : process.env["HAGGLE_GATEWAY"]?.trim().replace(/\/$/, "") || undefined;
     this.live = !!gateway;
     this.offline =
-      practice || (!this.live && process.env["HAGGLE_RESEARCH"] !== "web");
-    const mode = this.live ? "" : this.offline ? "practice" : "research";
+      practice ||
+      (!webPractice && !this.live && process.env["HAGGLE_RESEARCH"] !== "web");
+    this.simulated = this.offline || webPractice;
+    const mode = webPractice
+      ? "practice-web"
+      : this.live
+        ? ""
+        : this.offline
+          ? "practice"
+          : "research";
     const folder = mode ? path.join(this.data, mode) : this.data;
     this.place = new PrivateFile(
       path.join(this.data, mode ? mode + "-area.json" : "area.json"),
@@ -117,13 +131,9 @@ export class Desk {
     this.board = new PrivateFile<SavedDesk>(
       path.join(this.data, mode ? mode + ".json" : "board.json"),
     );
-    this.callboard = new Callboard(folder, this.live, this.offline);
+    this.callboard = new Callboard(folder, mode || "calls");
 
-    if (gateway === undefined) {
-      this.caller = new PracticeCaller(
-        Number(process.env["HAGGLE_PACE"] ?? 750),
-      );
-    } else {
+    if (gateway) {
       const signIn = new SignIn({
         gateway,
         self: this.self,
@@ -137,12 +147,11 @@ export class Desk {
         token: () => signIn.token(),
         fetch: callAgentFetch,
       });
-      this.caller = this.phone;
     }
   }
 
-  static async open(): Promise<Desk> {
-    const desk = new Desk();
+  static async open(sessionDir?: string): Promise<Desk> {
+    const desk = new Desk(sessionDir);
     const owner = await desk.keys.read();
 
     desk.ownerKey = owner?.key ?? randomBytes(32).toString("base64url");
@@ -227,7 +236,7 @@ export class Desk {
     // Only the throwaway loopback launcher sets this flag. Never issue a cookie
     // or carry this access into a web or DIGITS desk, even with the same port.
     if (
-      this.offline &&
+      this.simulated &&
       practicePort &&
       process.env["HAGGLE_LOCAL_DEMO"] === "yes"
     )
@@ -288,6 +297,7 @@ export class Desk {
       ...view,
       area: this.area,
       offline: this.offline,
+      simulated: this.simulated,
       radio,
       revision: this.version,
       requests: [
@@ -405,7 +415,7 @@ export class Desk {
         await this.commit();
         if (
           work.result?.shops.length &&
-          (this.offline || (this.live && (await this.signIn?.linked())))
+          (this.simulated || (this.live && (await this.signIn?.linked())))
         ) {
           await this.prepareWork(work);
         }
@@ -435,7 +445,7 @@ export class Desk {
       throw new DeskError(
         "Check the location or provide a published business main line.",
       );
-    if (!this.live && !this.offline)
+    if (!this.live && !this.simulated)
       throw new DeskError(
         "Web research only. Configure the call agent for live calls.",
       );
@@ -603,7 +613,15 @@ export class Desk {
   }
 
   private run(state: State): Haggle {
-    return new Haggle(state, this.caller, {
+    const caller =
+      this.phone ??
+      new PracticeCaller(
+        Number(process.env["HAGGLE_PACE"] ?? 750),
+        this.simulated && !this.offline
+          ? shopResponses(state, model)
+          : undefined,
+      );
+    return new Haggle(state, caller, {
       changed: (next) => {
         if (this.haggle?.state !== next) return;
         this.callboard.update(this.haggle);

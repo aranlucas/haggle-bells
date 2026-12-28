@@ -122,7 +122,7 @@ function Steps({
       </ol>
       {mode ?? (
         <b className={view.live ? "patch live" : "patch"}>
-          {view.offline ? "Practice" : view.live ? "Live" : "Web only"}
+          {view.simulated ? "Practice" : view.live ? "Live" : "Web only"}
         </b>
       )}
     </div>
@@ -142,11 +142,11 @@ function Crew({ view, act }: Props) {
           ? "Taking notes"
           : view.choice
             ? "Your pick"
-            : view.offline
+            : view.simulated
               ? "Practice"
               : "Best total",
       ),
-    [price, view.choice, view.offline],
+    [price, view.choice, view.simulated],
   );
   const tickets = [view.work?.scopeTask, view.work?.researchTask].filter(
     (t) => !!t,
@@ -169,8 +169,8 @@ function Crew({ view, act }: Props) {
         ) : (
           <div>
             <h3>
-              {view.offline ? "Practice" : "Private"} ·{" "}
-              {view.boardUrl ? "Vercel Board" : "Local rehearsal"}
+              {view.simulated ? "Practice" : "Private"} ·{" "}
+              {view.offline ? "Local rehearsal" : "Vercel Board"}
             </h3>
             {tickets.map((t) => (
               <p key={t.id}>
@@ -180,7 +180,7 @@ function Crew({ view, act }: Props) {
             ))}
             {!!view.records?.length && (
               <p>
-                {view.records.length} {view.offline && "simulated "}
+                {view.records.length} {view.simulated && "simulated "}
                 {view.records.length === 1 ? "call" : "calls"} ·{" "}
                 {view.quotes.filter((q) => q.usable).length} comparable
               </p>
@@ -309,7 +309,7 @@ export function Board({
             variant="reset"
             disabled={!!calling || work?.phase === "researching"}
             run={async () => {
-              if (!view.offline && !confirming) {
+              if (!view.simulated && !confirming) {
                 setConfirming(true);
                 return;
               }

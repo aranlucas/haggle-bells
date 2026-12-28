@@ -142,7 +142,7 @@ function postFor(state: State, plan: CallPlan, record: CallRecord): Post {
     points: [
       ...(mentioned
         ? [
-            `I told them about a ${state.businesses.some((s) => s.evidence?.kind === "fixture") ? "simulated" : "real"} ${dollars(used)} quote from another shop.`,
+            `I told them about a ${quote.callId.startsWith("practice-") ? "simulated" : "real"} ${dollars(used)} quote from another shop.`,
           ]
         : []),
       ...(quote.proof ? [`They said: "${quote.proof}"`] : []),

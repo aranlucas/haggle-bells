@@ -20,6 +20,8 @@ export interface State {
   /** Every quote heard, oldest first. The last one from a business is its current quote. */
   quotes: Quote[];
   records: CallRecord[];
+  /** Private fictional shop terms, kept across callbacks and request switches. */
+  scenarios?: Record<string, import("./practice.ts").PracticeScript>;
   choice?: string;
   /** Only the strategy control sets this, never the contents of a Board reply. */
   direction?: { id: string; privatePrices: boolean };

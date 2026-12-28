@@ -33,9 +33,11 @@ export function requestStatus(view: View) {
   const { work, live, offline, linked } = view;
   const mode = offline
     ? "practice"
-    : live
-      ? "calling available with approval"
-      : "web research only";
+    : view.simulated
+      ? "practice with real web research and simulated calls and prices"
+      : live
+        ? "calling available with approval"
+        : "web research only";
   if (!work) return { mode };
 
   const { draft, result, phase } = work;
@@ -120,7 +122,7 @@ export function requestStatus(view: View) {
     if (phase === "ready")
       next =
         "Read the board for calls and quotes. Each new call requires the owner's approval.";
-    else if (!live)
+    else if (!live && !view.simulated)
       next = "Web research only. The shortlist is saved. Calling is disabled.";
     else if (!linked)
       next = "Sign in to the call agent on the desk to review plans.";

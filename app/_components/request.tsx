@@ -102,10 +102,10 @@ export function Request({
       </div>
       <p className="assurance" id="safety">
         <Icon name="safe" />
-        {view.hostedQuestions
-          ? "Pip uses job details to tailor questions. Leave out private information. Shops and calls are fictional."
-          : view.offline
-            ? "Practice uses fictional shops and calls. Nothing leaves this demo."
+        {view.offline
+          ? "Practice uses fictional shops and calls. Nothing leaves this demo."
+          : view.simulated
+            ? "AI uses your job details and searches real shop pages. Calls and prices are simulated. Leave out private information."
             : view.live
               ? "You review the request and approve every call. No bookings or purchases."
               : "Web research only. You can check shop pages without making any calls."}

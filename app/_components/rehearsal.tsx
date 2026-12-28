@@ -10,7 +10,6 @@ import {
   scopeFor,
   searchBrief,
 } from "../../src/intake.ts";
-import { tailor, type Planner } from "../../src/questions.ts";
 import {
   PRACTICE_CALLBACK,
   PracticeCaller,
@@ -29,23 +28,7 @@ import {
   type Work,
 } from "../../src/workshop.ts";
 
-// The hosted page can ask Pip for questions. Only a sanitized job and
-// available controls go out. No Live cookie, Board, lookup or call adapter.
-const hostedPlanner: Planner = async (input) => {
-  const response = await fetch("/questions", {
-    method: "POST",
-    credentials: "omit",
-    redirect: "error",
-    cache: "no-store",
-    headers: { "Content-Type": "application/json", "X-Haggle-Practice": "1" },
-    body: JSON.stringify(input),
-    signal: AbortSignal.timeout(14_000),
-  });
-  if (!response.ok) throw new Error("Questions unavailable.");
-  return response.json();
-};
-
-function rehearsal(onChange: (view: View) => void, hostedQuestions: boolean) {
+function rehearsal(onChange: (view: View) => void) {
   let revision: string = crypto.randomUUID();
   let work: Work | undefined;
   let job: Haggle | undefined;
@@ -66,7 +49,7 @@ function rehearsal(onChange: (view: View) => void, hostedQuestions: boolean) {
       ...view,
       revision,
       offline: true,
-      hostedQuestions,
+      simulated: true,
       ...(work ? { work } : {}),
       requests: [
         ...(work ? [requestSummary(work, job?.state)] : []),
@@ -136,9 +119,7 @@ function rehearsal(onChange: (view: View) => void, hostedQuestions: boolean) {
       notes = [];
     } else if (action === "request" || action === "search") {
       if (job) throw new Error("Edit the request to start over.");
-      const parsed = coordinate(data.input, work?.draft);
-      const draft =
-        !work && hostedQuestions ? await tailor(parsed, hostedPlanner) : parsed;
+      const draft = coordinate(data.input, work?.draft);
       if (data.base !== revision)
         throw new Error("Start again with the current request.");
       work = {
@@ -208,14 +189,12 @@ function rehearsal(onChange: (view: View) => void, hostedQuestions: boolean) {
 export function Rehearsal({
   access,
   mode,
-  hostedQuestions = false,
 }: {
   access?: ReactNode;
   mode?: ReactNode;
-  hostedQuestions?: boolean;
 }) {
   const [view, setView] = useState<View>();
-  const [desk] = useState(() => rehearsal(setView, hostedQuestions));
+  const [desk] = useState(() => rehearsal(setView));
   return (
     <Board
       view={view ?? desk.look()}

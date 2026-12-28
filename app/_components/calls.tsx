@@ -71,8 +71,12 @@ export function GroundRules({ view }: Pick<Props, "view">) {
     <p className="guard">
       <Icon name="safe" />
       <span>
-        {view.offline ? (
-          "Fictional shops and calls. No real dialing."
+        {view.simulated ? (
+          view.offline ? (
+            "Fictional shops and calls. No real dialing."
+          ) : (
+            "Real listings. Calls and prices are simulated. No one is contacted."
+          )
         ) : (
           <>
             The AI gives your first name and {tidy(view.callback!)}. It
@@ -176,9 +180,9 @@ function Shop({
               <Do
                 run={() => act("approve", approval(plan))}
                 disabled={!view.linked || !!view.boardError}
-                label={`${view.offline ? "Simulate" : "Approve"} only ${name}`}
+                label={`${view.simulated ? "Simulate" : "Approve"} only ${name}`}
               >
-                {view.offline
+                {view.simulated
                   ? "Simulate just this call"
                   : "Approve just this call"}
               </Do>
@@ -200,7 +204,7 @@ export function FirstCalls({ view, act }: Props) {
     ? waiting.map((p) => p.businessId)
     : (result?.shops.map((s) => s.id) ?? []);
   const count = ids.length;
-  const calls = `${count} ${view.offline ? "practice " : ""}call${count === 1 ? "" : "s"}`;
+  const calls = `${count} ${view.simulated ? "practice " : ""}call${count === 1 ? "" : "s"}`;
   const retry = waiting.find((plan) => plan.id.endsWith("-again"));
   const original = waiting.filter(
     (plan) => plan !== retry && !plan.id.endsWith("-again"),
@@ -212,7 +216,7 @@ export function FirstCalls({ view, act }: Props) {
   ) : (
     <>
       Review {count}{" "}
-      {view.offline && <span className="wide-mode">practice </span>}call
+      {view.simulated && <span className="wide-mode">practice </span>}call
       {count === 1 ? "" : "s"}.
     </>
   );
@@ -281,7 +285,7 @@ export function FirstCalls({ view, act }: Props) {
           one.
         </p>
       )}
-      {!!count && (view.live || view.offline) && (
+      {!!count && (view.live || view.simulated) && (
         <div className="authorize">
           {!view.linked ? (
             <Do variant="primary" run={() => act("signin", {})}>
@@ -300,7 +304,7 @@ export function FirstCalls({ view, act }: Props) {
               run={() => act("approve", approval(retry))}
               disabled={!!view.boardError}
             >
-              {view.offline ? "Simulate" : "Approve"} retry for{" "}
+              {view.simulated ? "Simulate" : "Approve"} retry for{" "}
               {view.names[retry.businessId]} <Icon name="next" />
             </Do>
           ) : (
@@ -309,13 +313,13 @@ export function FirstCalls({ view, act }: Props) {
               run={() => act("collect", original.map(approval))}
               disabled={!!view.boardError}
             >
-              {view.offline ? "Run" : "Approve and start"} {calls}{" "}
+              {view.simulated ? "Run" : "Approve and start"} {calls}{" "}
               <Icon name="next" />
             </Do>
           )}
         </div>
       )}
-      {!view.live && !view.offline && !!count && (
+      {!view.live && !view.simulated && !!count && (
         <p className="notice">
           Web research only. No phone agent is connected. Save the shop details
           or link DIGITS to request prices.
@@ -323,7 +327,7 @@ export function FirstCalls({ view, act }: Props) {
       )}
       {!!view.quotes.length && (
         <section className="history">
-          <h3>{view.offline ? "Simulated prices" : "Prices so far"}</h3>
+          <h3>{view.simulated ? "Simulated prices" : "Prices so far"}</h3>
           {view.quotes.map((quote) => (
             <div key={quote.businessId} className="log">
               <b>{quote.name}</b> ·{" "}
@@ -353,7 +357,7 @@ export function InProgress({ view, act, plan }: Props & { plan: Plan }) {
     <>
       <div className="row heading">
         <h2>
-          {view.offline ? "Practice call" : "On the phone"} · {name}
+          {view.simulated ? "Practice call" : "On the phone"} · {name}
         </h2>
         <Do variant="primary stop" run={() => act("hangup", { id: plan.id })}>
           <Icon name="phone" /> {queued.length ? "Stop round" : "Hang up"}
@@ -375,7 +379,7 @@ export function InProgress({ view, act, plan }: Props & { plan: Plan }) {
             ))
           ) : (
             <p>
-              {view.offline
+              {view.simulated
                 ? "Starting the simulation…"
                 : "Waiting for a response…"}
             </p>
@@ -405,7 +409,7 @@ export function InProgress({ view, act, plan }: Props & { plan: Plan }) {
         </p>
       ))}
       <small>
-        {view.offline ? "Simulated conversation" : "Live call"} · Stopping
+        {view.simulated ? "Simulated conversation" : "Live call"} · Stopping
         discards this call and cancels the queue.
       </small>
     </>
@@ -418,7 +422,7 @@ export function Transcript({ view, id }: Pick<Props, "view"> & { id: string }) {
   return (
     <details className="transcript">
       <summary>
-        {view.offline && "Simulated "}
+        {view.simulated && "Simulated "}
         {record.kind === "quote" ? "Call" : "Callback"} transcript and audit
         <Icon name="down" />
       </summary>
@@ -496,7 +500,7 @@ function CallToCheck({ view, act, plan }: Props & { plan: Plan }) {
             </div>
           ) : (
             <small className="incomplete">
-              Incomplete · {view.offline ? "Practice" : "Shop"} excerpts
+              Incomplete · {view.simulated ? "Practice" : "Shop"} excerpts
             </small>
           )}
           {notes.map((note) => (

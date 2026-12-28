@@ -1,16 +1,17 @@
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
-import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { mkdtemp, readFile, rm, symlink } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { promisify } from "node:util";
+import { createServer } from "node:http";
 import { SAMPLE } from "../src/intake.ts";
 
 const { JSDOM, VirtualConsole } = createRequire(import.meta.url)("jsdom");
 
-test("hosted Practice offers Live sign-in and scopes an oil change without reading a session", async (t) => {
+test("hosted Practice isolates tabs, researches an oil change and uses only simulated calls", async (t) => {
   const out = await mkdtemp(join(tmpdir(), "bells-hosted-"));
   t.after(() => rm(out, { recursive: true, force: true }));
   await promisify(execFile)(process.execPath, [
@@ -20,6 +21,112 @@ test("hosted Practice offers Live sign-in and scopes an oil change without readi
   ]);
   const html = await readFile(join(out, "index.html"), "utf8");
   const requests: string[] = [];
+  const old = process.env;
+  process.env = {
+    ...old,
+    TMPDIR: out,
+    HAGGLE_MODEL_URL: "https://model.invalid/v1",
+    HAGGLE_GATEWAY: "https://never-dial.invalid",
+    HAGGLE_PRIVATE_TRANSCRIPTS: "yes",
+    HAGGLE_PACE: "0",
+  };
+  delete process.env["ZEROROUTER_API_KEY"];
+  t.after(() => {
+    process.env = old;
+  });
+  const http = globalThis.fetch;
+  const upstream: string[] = [];
+  let unavailable = false;
+  t.mock.method(globalThis, "fetch", async (url: string, init: RequestInit) => {
+    upstream.push(String(url));
+    if (unavailable) return new Response(null, { status: 503 });
+    if (String(url).endsWith("/search")) return Response.json({ results: [] });
+    const body = JSON.parse(String(init.body));
+    const scenario = body.messages[0].content.includes("Role-play");
+    if (!scenario)
+      assert.deepEqual(JSON.parse(body.messages[1].content), {
+        job: "oil change",
+        controls: ["vehicle", "oil", "filter"],
+      });
+    const guide = {
+      service: "oil change",
+      questions: [
+        {
+          field: "vehicle",
+          label: "vehicle",
+          prompt: "What car are we quoting for?",
+          choices: [],
+        },
+        {
+          field: "oil",
+          label: "oil",
+          prompt: "Which oil do you prefer for your engine?",
+          choices: [],
+        },
+        {
+          field: "filter",
+          label: "filter",
+          prompt: "Should shops include an oil filter?",
+          choices: [],
+        },
+        {
+          field: "detail",
+          label: "Budget",
+          prompt: "What is your budget?",
+          choices: [],
+        },
+      ],
+    };
+    const reply = scenario
+      ? {
+          greeting: "Let me check that oil for you.",
+          callback: "I can check with the desk.",
+          base: 70,
+          fees: 8,
+          bestTotal: 73,
+          extras: [],
+        }
+      : guide;
+    return Response.json({
+      id: "mock",
+      created: 1,
+      model: "test",
+      object: "chat.completion",
+      choices: [
+        {
+          index: 0,
+          finish_reason: "stop",
+          message: { role: "assistant", content: JSON.stringify(reply) },
+        },
+      ],
+    });
+  });
+  await symlink(
+    join(process.cwd(), "node_modules"),
+    join(out, "node_modules"),
+    "junction",
+  );
+  const { connect } = await import(join(out, "pip.mjs"));
+  const server = createServer(connect(process.env["HAGGLE_MODEL_URL"]));
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  t.after(() => {
+    server.close();
+  });
+  const address = server.address();
+  assert.ok(address && typeof address !== "string");
+  const endpoint = "http://127.0.0.1:" + address.port + "/practice";
+  let session = "";
+  const headers = {
+    "Content-Type": "application/json",
+    "X-Haggle-Practice": "1",
+  };
+  const post = (body: unknown) =>
+    http(endpoint, { method: "POST", headers, body: JSON.stringify(body) });
+  assert.equal((await post({ action: "signin" })).status, 400);
+  assert.equal(
+    (await post({ token: crypto.randomUUID(), action: "view" })).status,
+    410,
+  );
   const { window }: { window: Window & typeof globalThis } = new JSDOM(html, {
     runScripts: "dangerously",
     url: "https://demo.test/?mode=live",
@@ -31,39 +138,25 @@ test("hosted Practice offers Live sign-in and scopes an oil change without readi
         async fetch(url: string, init: RequestInit) {
           requests.push(url);
           assert.equal(init.credentials, "omit");
-          assert.deepEqual(JSON.parse(String(init.body)), {
-            job: "oil change",
-            controls: ["vehicle", "oil", "filter"],
-          });
-          return Response.json({
-            service: "oil change",
-            questions: [
-              {
-                field: "vehicle",
-                label: "vehicle",
-                prompt: "What car are we quoting for?",
-                choices: [],
-              },
-              {
-                field: "oil",
-                label: "oil",
-                prompt: "Which oil do you prefer for your engine?",
-                choices: [],
-              },
-              {
-                field: "filter",
-                label: "filter",
-                prompt: "Should shops include an oil filter?",
-                choices: [],
-              },
-              {
-                field: "detail",
-                label: "Budget",
-                prompt: "What is your budget?",
-                choices: [],
-              },
-            ],
-          });
+          const body = JSON.parse(String(init.body));
+          if (body.action === "search")
+            body.data.input.edit = {
+              ...body.data.input.edit,
+              named: [
+                { name: "Pine", phone: "2065550137", main: true },
+                { name: "Maple Auto", phone: "", main: false },
+              ],
+            };
+          const response = await post(body);
+          const result = await response.json();
+          assert.equal(response.status, 200, JSON.stringify(result));
+          if (session) assert.equal(session, result.token);
+          session = result.token;
+          assert.equal(result.view.simulated, true);
+          assert.equal(result.view.live, false);
+          assert.equal(result.view.offline, false);
+          assert.equal(result.view.boardUrl, undefined);
+          return Response.json(result);
         },
       });
     },
@@ -128,7 +221,7 @@ test("hosted Practice offers Live sign-in and scopes an oil change without readi
   assert.ok(doc.querySelector(".intake input[type=checkbox]:checked"));
   await submit(".intake button.primary");
   await t.waitFor(() =>
-    assert.equal(doc.querySelectorAll(".shop .script").length, 3),
+    assert.equal(doc.querySelectorAll(".shop .script").length, 1),
   );
   assert.doesNotMatch(
     doc.querySelector(".sheet")!.textContent,
@@ -142,7 +235,34 @@ test("hosted Practice offers Live sign-in and scopes an oil change without readi
     assert.match(plan.textContent, /new oil filter/);
     assert.match(plan.textContent, /all labor/);
   }
-  assert.deepEqual(requests, ["/questions"]);
+  assert.deepEqual(requests, ["/practice", "/practice"]);
+  assert.ok(upstream.some((url) => url.endsWith("/search")));
+  const read = async () =>
+    (await (await post({ token: session, action: "view" })).json()).view;
+  const ready = await read();
+  assert.equal(ready.plans.length, 1);
+  assert.ok(ready.work.researchTask);
+  assert.equal(
+    (await post({ token: session, action: "collect", data: ready.plans }))
+      .status,
+    200,
+  );
+  await t.waitFor(async () =>
+    assert.equal((await read()).quotes[0]?.total, 7800),
+  );
+  assert.ok(upstream.every((url) => url.startsWith("https://model.invalid/")));
+  const other = await (
+    await post({ action: "request", data: { input: { text: "oil change" } } })
+  ).json();
+  assert.notEqual(other.token, session);
+  assert.equal(other.view.quotes.length, 0);
+  unavailable = true;
+  const failed = await post({
+    action: "request",
+    data: { input: { text: "oil change" } },
+  });
+  assert.equal(failed.status, 409);
+  assert.match((await failed.json()).error, /retry/i);
 });
 
 // Exercise the actual file judges receive, including its bundled assets and approval controls.

@@ -2,6 +2,7 @@ import { createHash, randomUUID } from "node:crypto";
 import type { Board, ClaimedTask } from "@vercel/board";
 import { NotAllowed, type Haggle, type State } from "../../src/engine.ts";
 import {
+  IntakeError,
   coordinate,
   searchBrief,
   type SearchBrief,
@@ -48,10 +49,9 @@ export class Crew {
     return (
       await this.team.post(this.channel, {
         id: job,
-        text:
-          this.channel === "practice"
-            ? "Practice · Quote request"
-            : "Quote request",
+        text: this.channel.startsWith("practice")
+          ? "Practice · Quote request"
+          : "Quote request",
       })
     ).id;
   }
@@ -120,6 +120,12 @@ export class Crew {
     try {
       const parsed = coordinate(input, previous?.draft, area);
       const draft = !previous && plan ? await tailor(parsed, plan) : parsed;
+      if (
+        this.channel === "practice-web" &&
+        !previous &&
+        draft.guide?.source !== "agent"
+      )
+        throw new IntakeError("Pip couldn’t prepare questions. Please retry.");
       const scopeTask = await this.publish(
         claim,
         id,
