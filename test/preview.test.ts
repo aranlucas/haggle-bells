@@ -201,7 +201,16 @@ test("hosted Practice isolates tabs, researches an oil change and uses only simu
     ),
   );
   await submit(".start button.primary");
-  await t.waitFor(() => assert.ok(doc.querySelector("#answer")));
+  // These transitions now wait for the server and real Board writes on the release runner.
+  const serverWait = { timeout: 15_000, interval: 50 };
+  await t.waitFor(
+    () =>
+      assert.ok(
+        doc.querySelector("#answer"),
+        doc.querySelector(".sheet")?.textContent ?? "",
+      ),
+    serverWait,
+  );
   assert.match(
     doc.querySelector(".sheet")!.textContent,
     /Which oil do you prefer for your engine/,
@@ -220,8 +229,9 @@ test("hosted Practice isolates tabs, researches an oil change and uses only simu
   );
   assert.ok(doc.querySelector(".intake input[type=checkbox]:checked"));
   await submit(".intake button.primary");
-  await t.waitFor(() =>
-    assert.equal(doc.querySelectorAll(".shop .script").length, 1),
+  await t.waitFor(
+    () => assert.equal(doc.querySelectorAll(".shop .script").length, 1),
+    serverWait,
   );
   assert.doesNotMatch(
     doc.querySelector(".sheet")!.textContent,
@@ -247,8 +257,9 @@ test("hosted Practice isolates tabs, researches an oil change and uses only simu
       .status,
     200,
   );
-  await t.waitFor(async () =>
-    assert.equal((await read()).quotes[0]?.total, 7800),
+  await t.waitFor(
+    async () => assert.equal((await read()).quotes[0]?.total, 7800),
+    serverWait,
   );
   assert.ok(upstream.every((url) => url.startsWith("https://model.invalid/")));
   const other = await (
