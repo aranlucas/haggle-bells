@@ -7,9 +7,90 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { promisify } from "node:util";
 import { createServer } from "node:http";
-import { SAMPLE } from "../src/intake.ts";
+import { emptyView } from "../src/view.ts";
+import { coordinate, SAMPLE } from "../src/intake.ts";
 
 const { JSDOM, VirtualConsole } = createRequire(import.meta.url)("jsdom");
+
+test("hosted Practice recovers from expiry without losing tab drafts or replaying reset", async (t) => {
+  const out = await mkdtemp(join(tmpdir(), "bells-expiry-"));
+  t.after(() => rm(out, { recursive: true, force: true }));
+  await promisify(execFile)(process.execPath, [
+    "web/build.mjs",
+    out,
+    "--with-login",
+  ]);
+  const html = await readFile(join(out, "index.html"), "utf8");
+  const view = {
+    ...emptyView({ live: false, linked: true }),
+    simulated: true,
+    revision: "first",
+    work: {
+      id: "job",
+      revision: "draft",
+      phase: "details",
+      draft: coordinate({ text: SAMPLE }),
+    },
+    requests: [{ id: "job", title: "Saved job" }],
+  };
+  const sent: { action: string; token?: string }[] = [];
+  const { window }: { window: Window & typeof globalThis } = new JSDOM(html, {
+    runScripts: "dangerously",
+    url: "https://demo.test/",
+    beforeParse(win: Window) {
+      Object.assign(win, {
+        scrollTo() {},
+        fetch(url: string, init: RequestInit) {
+          assert.equal(url, "/practice");
+          sent.push(JSON.parse(String(init.body)));
+          if (sent.length === 2)
+            return Response.json({ error: "Retry later" }, { status: 503 });
+          if (sent.length === 3)
+            return Response.json({ error: "Reload" }, { status: 410 });
+          return Response.json({ token: "session", view });
+        },
+      });
+    },
+  });
+  t.after(() => window.close());
+  const doc = window.document;
+  const click = async (selector: string) => {
+    await t.waitFor(() => assert.ok(doc.querySelector(selector)));
+    doc.querySelector<HTMLButtonElement>(selector)!.click();
+  };
+  await click(".sample");
+  await click(".requests button");
+  await t.waitFor(() =>
+    assert.match(doc.querySelector("#requests")!.textContent, /Draft/),
+  );
+  await click(".sample");
+  await click(".start button.primary");
+  await click("button.reset");
+  await t.waitFor(() => assert.match(doc.body.textContent, /Retry later/));
+  await click("button.reset");
+  await t.waitFor(() => assert.ok(doc.querySelector("#need")));
+  assert.match(doc.querySelector('[role="alert"]')!.textContent, /expired/i);
+  const picker = doc.querySelector<HTMLSelectElement>("#requests")!;
+  assert.equal(picker.options.length, 2);
+  assert.match(picker.options[1]!.text, /Draft/);
+  picker.selectedIndex = 1;
+  picker.dispatchEvent(new window.Event("change", { bubbles: true }));
+  await t.waitFor(() =>
+    assert.equal(doc.querySelector<HTMLTextAreaElement>("#need")!.value, SAMPLE),
+  );
+  await click(".start button.primary");
+  await t.waitFor(() => assert.ok(doc.querySelector("button.reset")));
+  assert.equal(doc.querySelector('[role="alert"]'), null);
+  assert.deepEqual(
+    sent.map(({ action, token }) => [action, token]),
+    [
+      ["request", undefined],
+      ["reset", "session"],
+      ["reset", "session"],
+      ["request", undefined],
+    ],
+  );
+});
 
 test("hosted Practice isolates tabs, researches an oil change and uses only simulated calls", async (t) => {
   const out = await mkdtemp(join(tmpdir(), "bells-hosted-"));
