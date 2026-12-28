@@ -10,32 +10,71 @@ import { SAMPLE } from "../src/intake.ts";
 
 const { JSDOM, VirtualConsole } = createRequire(import.meta.url)("jsdom");
 
-test("hosted Practice offers Live sign-in and scopes an oil change without reading a session", async t => {
+test("hosted Practice offers Live sign-in and scopes an oil change without reading a session", async (t) => {
   const out = await mkdtemp(join(tmpdir(), "bells-hosted-"));
   t.after(() => rm(out, { recursive: true, force: true }));
-  await promisify(execFile)(process.execPath, ["web/build.mjs", out, "--with-login"]);
+  await promisify(execFile)(process.execPath, [
+    "web/build.mjs",
+    out,
+    "--with-login",
+  ]);
   const html = await readFile(join(out, "index.html"), "utf8");
   const requests: string[] = [];
   const { window }: { window: Window & typeof globalThis } = new JSDOM(html, {
-    runScripts: "dangerously", url: "https://demo.test/?mode=live",
+    runScripts: "dangerously",
+    url: "https://demo.test/?mode=live",
     beforeParse(win: Window) {
-      Object.assign(win, { scrollTo() {}, structuredClone, AbortSignal, async fetch(url: string, init: RequestInit) {
-        requests.push(url);
-        assert.equal(init.credentials, "omit");
-        assert.deepEqual(JSON.parse(String(init.body)), { job: "oil change", controls: ["vehicle", "oil", "filter"] });
-        return Response.json({ service: "oil change", questions: [
-          { field: "vehicle", label: "vehicle", prompt: "What car are we quoting for?", choices: [] },
-          { field: "oil", label: "oil", prompt: "Which oil do you prefer for your engine?", choices: [] },
-          { field: "filter", label: "filter", prompt: "Should shops include an oil filter?", choices: [] },
-          { field: "detail", label: "Budget", prompt: "What is your budget?", choices: [] },
-        ] });
-      } });
+      Object.assign(win, {
+        scrollTo() {},
+        structuredClone,
+        AbortSignal,
+        async fetch(url: string, init: RequestInit) {
+          requests.push(url);
+          assert.equal(init.credentials, "omit");
+          assert.deepEqual(JSON.parse(String(init.body)), {
+            job: "oil change",
+            controls: ["vehicle", "oil", "filter"],
+          });
+          return Response.json({
+            service: "oil change",
+            questions: [
+              {
+                field: "vehicle",
+                label: "vehicle",
+                prompt: "What car are we quoting for?",
+                choices: [],
+              },
+              {
+                field: "oil",
+                label: "oil",
+                prompt: "Which oil do you prefer for your engine?",
+                choices: [],
+              },
+              {
+                field: "filter",
+                label: "filter",
+                prompt: "Should shops include an oil filter?",
+                choices: [],
+              },
+              {
+                field: "detail",
+                label: "Budget",
+                prompt: "What is your budget?",
+                choices: [],
+              },
+            ],
+          });
+        },
+      });
     },
   });
   t.after(() => window.close());
   const doc = window.document;
   await t.waitFor(() => assert.ok(doc.querySelector("#need")));
-  assert.equal(doc.querySelector(".modes [aria-current]")?.textContent, "Practice");
+  assert.equal(
+    doc.querySelector(".modes [aria-current]")?.textContent,
+    "Practice",
+  );
   assert.equal(doc.querySelector(".modes a")?.getAttribute("href"), "/live");
   assert.equal(doc.querySelector("#my-quotes"), null);
   const submit = async (selector: string) => {
@@ -43,32 +82,63 @@ test("hosted Practice offers Live sign-in and scopes an oil change without readi
     doc.querySelector<HTMLButtonElement>(selector)!.click();
   };
   const type = (selector: string, value: string) => {
-    const field = doc.querySelector<HTMLInputElement | HTMLTextAreaElement>(selector)!;
-    Object.getOwnPropertyDescriptor(Object.getPrototypeOf(field), "value")!.set!.call(field, value);
+    const field = doc.querySelector<HTMLInputElement | HTMLTextAreaElement>(
+      selector,
+    )!;
+    Object.getOwnPropertyDescriptor(
+      Object.getPrototypeOf(field),
+      "value",
+    )!.set!.call(field, value);
     field.dispatchEvent(new window.Event("input", { bubbles: true }));
   };
   assert.deepEqual(requests, []);
   type("#need", "I need an oil change. My budget is $138.");
   await submit(".requests button");
-  await t.waitFor(() => assert.equal(doc.querySelector<HTMLTextAreaElement>("#need")?.value, ""));
+  await t.waitFor(() =>
+    assert.equal(doc.querySelector<HTMLTextAreaElement>("#need")?.value, ""),
+  );
   const picker = doc.querySelector<HTMLSelectElement>("#requests")!;
   assert.match(picker.options[1]!.text, /Draft · I need an oil change/);
   picker.selectedIndex = 1;
   picker.dispatchEvent(new window.Event("change", { bubbles: true }));
-  await t.waitFor(() => assert.match(doc.querySelector<HTMLTextAreaElement>("#need")!.value, /oil change/));
+  await t.waitFor(() =>
+    assert.match(
+      doc.querySelector<HTMLTextAreaElement>("#need")!.value,
+      /oil change/,
+    ),
+  );
   await submit(".start button.primary");
   await t.waitFor(() => assert.ok(doc.querySelector("#answer")));
-  assert.match(doc.querySelector(".sheet")!.textContent, /Which oil do you prefer for your engine/);
+  assert.match(
+    doc.querySelector(".sheet")!.textContent,
+    /Which oil do you prefer for your engine/,
+  );
   assert.doesNotMatch(doc.querySelector(".sheet")!.textContent, /budget|138/i);
-  assert.equal(doc.querySelector("input[name=rotors], input[name=service]"), null);
-  type("#answer", "Seattle, 2020 Subaru Forester, full synthetic with a filter.");
-  await t.waitFor(() => assert.ok(doc.querySelector("input[name=oil][value=synthetic]:checked")));
+  assert.equal(
+    doc.querySelector("input[name=rotors], input[name=service]"),
+    null,
+  );
+  type(
+    "#answer",
+    "Seattle, 2020 Subaru Forester, full synthetic with a filter.",
+  );
+  await t.waitFor(() =>
+    assert.ok(doc.querySelector("input[name=oil][value=synthetic]:checked")),
+  );
   assert.ok(doc.querySelector(".intake input[type=checkbox]:checked"));
   await submit(".intake button.primary");
-  await t.waitFor(() => assert.equal(doc.querySelectorAll(".shop .script").length, 3));
-  assert.doesNotMatch(doc.querySelector(".sheet")!.textContent, /\b(?:brakes?|pads?|rotors?|drums?|axles?)\b/i);
+  await t.waitFor(() =>
+    assert.equal(doc.querySelectorAll(".shop .script").length, 3),
+  );
+  assert.doesNotMatch(
+    doc.querySelector(".sheet")!.textContent,
+    /\b(?:brakes?|pads?|rotors?|drums?|axles?)\b/i,
+  );
   for (const plan of doc.querySelectorAll(".shop .script")) {
-    assert.match(plan.textContent, /oil change for a 2020 Subaru Forester using full synthetic oil/);
+    assert.match(
+      plan.textContent,
+      /oil change for a 2020 Subaru Forester using full synthetic oil/,
+    );
     assert.match(plan.textContent, /new oil filter/);
     assert.match(plan.textContent, /all labor/);
   }
@@ -76,7 +146,7 @@ test("hosted Practice offers Live sign-in and scopes an oil change without readi
 });
 
 // Exercise the actual file judges receive, including its bundled assets and approval controls.
-test("the one-file demo takes an uncertain driver from a blank request to a saved practice quote", async t => {
+test("the one-file demo takes an uncertain driver from a blank request to a saved practice quote", async (t) => {
   const out = await mkdtemp(join(tmpdir(), "bells-preview-"));
   t.after(() => rm(out, { recursive: true, force: true }));
   await promisify(execFile)(process.execPath, ["web/build.mjs", out]);
@@ -86,18 +156,26 @@ test("the one-file demo takes an uncertain driver from a blank request to a save
   const { window }: { window: Window & typeof globalThis } = new JSDOM(html, {
     runScripts: "dangerously", // Only our own build. No external resources or phone client.
     url: "file:///index.html",
-    virtualConsole: new VirtualConsole().on("jsdomError", (error: Error) => errors.push(error)),
+    virtualConsole: new VirtualConsole().on("jsdomError", (error: Error) =>
+      errors.push(error),
+    ),
     beforeParse(win: Window) {
       // jsdom doesn't enforce the page's CSP. Catch even a library probing
       // whether code generation is allowed and swallowing the exception.
       const blocked = () => {
-        const error = new Error("Offline practice attempted dynamic code generation");
+        const error = new Error(
+          "Offline practice attempted dynamic code generation",
+        );
         errors.push(error);
         throw error;
       };
       Object.assign(win, {
-        Function: new Proxy((win as typeof window).Function, { construct: blocked, apply: blocked }),
-        scrollTo() {}, structuredClone,
+        Function: new Proxy((win as typeof window).Function, {
+          construct: blocked,
+          apply: blocked,
+        }),
+        scrollTo() {},
+        structuredClone,
         fetch() {
           const error = new Error("Offline practice requested the network");
           errors.push(error);
@@ -109,33 +187,62 @@ test("the one-file demo takes an uncertain driver from a blank request to a save
   t.after(() => window.close());
   const doc = window.document;
   const root = doc.querySelector("#root")!;
-  const urls = [...doc.querySelector("style")!.textContent.matchAll(/url\(["']?([^"')]+)/g)];
-  assert.ok(urls.length && urls.every(match => match[1]!.startsWith("data:")), "embed artwork and fonts in the page");
-  const button = (name: RegExp) => Array.from(doc.querySelectorAll("button")).find(el =>
-    name.test((el.getAttribute("aria-label") || el.textContent).trim()));
+  const urls = [
+    ...doc.querySelector("style")!.textContent.matchAll(/url\(["']?([^"')]+)/g),
+  ];
+  assert.ok(
+    urls.length && urls.every((match) => match[1]!.startsWith("data:")),
+    "embed artwork and fonts in the page",
+  );
+  const button = (name: RegExp) =>
+    Array.from(doc.querySelectorAll("button")).find((el) =>
+      name.test((el.getAttribute("aria-label") || el.textContent).trim()),
+    );
   async function press(name: RegExp) {
-    await t.waitFor(() => assert.ok(button(name)?.matches(":enabled"), "Expected button " + name), { timeout: 5_000, interval: 20 });
+    await t.waitFor(
+      () =>
+        assert.ok(button(name)?.matches(":enabled"), "Expected button " + name),
+      { timeout: 5_000, interval: 20 },
+    );
     button(name)!.click();
   }
-  const shows = (pattern: RegExp) => t.waitFor(() => assert.match(root.textContent, pattern),
-    { timeout: 15_000, interval: 20 });
+  const shows = (pattern: RegExp) =>
+    t.waitFor(() => assert.match(root.textContent, pattern), {
+      timeout: 15_000,
+      interval: 20,
+    });
 
   await press(/^Check my request/);
   await shows(/Describe a job/);
   await press(/Try the Subaru example/);
-  await t.waitFor(() => assert.equal(doc.querySelector<HTMLTextAreaElement>("#need")?.value, SAMPLE));
+  await t.waitFor(() =>
+    assert.equal(
+      doc.querySelector<HTMLTextAreaElement>("#need")?.value,
+      SAMPLE,
+    ),
+  );
   assert.equal(doc.querySelector('[role="alert"]'), null);
   await press(/^Check my request/);
   await shows(/2020 Subaru Forester/);
   assert.match(root.textContent, /rear discs/);
   assert.equal(button(/Run .*calls/), undefined);
-  assert.equal(doc.querySelector(".modes"), null, "the offline file has no login endpoint");
-  assert.equal(doc.querySelectorAll(".option-group > fieldset > legend + .options").length, 2,
-    "keep both legends outside the flex and grid rows so they stay above the radio choices on mobile");
+  assert.equal(
+    doc.querySelector(".modes"),
+    null,
+    "the offline file has no login endpoint",
+  );
+  assert.equal(
+    doc.querySelectorAll(".option-group > fieldset > legend + .options").length,
+    2,
+    "keep both legends outside the flex and grid rows so they stay above the radio choices on mobile",
+  );
 
   const reply = doc.querySelector<HTMLInputElement>("#answer")!;
   // Use the native setter so React receives an edit from outside its controlled input.
-  const set = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, "value")!.set!;
+  const set = Object.getOwnPropertyDescriptor(
+    window.HTMLInputElement.prototype,
+    "value",
+  )!.set!;
   set.call(reply, "98115, installed. I’m not sure if I need rotors.");
   reply.dispatchEvent(new window.Event("input", { bubbles: true }));
   await shows(/any inspection fee/);
@@ -165,7 +272,9 @@ test("the one-file demo takes an uncertain driver from a blank request to a save
   await shows(/You picked Brake Dancers/);
   assert.match(root.textContent, /Nothing was booked or purchased/);
   await press(/^New request$/);
-  await t.waitFor(() => assert.equal(doc.querySelector<HTMLTextAreaElement>("#need")?.value, ""));
+  await t.waitFor(() =>
+    assert.equal(doc.querySelector<HTMLTextAreaElement>("#need")?.value, ""),
+  );
   const picker = doc.querySelector<HTMLSelectElement>("#requests")!;
   assert.equal(picker.options.length, 2);
   picker.selectedIndex = 1;

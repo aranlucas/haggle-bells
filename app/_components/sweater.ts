@@ -10,7 +10,15 @@ const MOTIFS: Record<string, string[]> = {
     ".RRRR.RRRR.",
     ".RRRRRRRRR.",
   ],
-  bell: ["...G...", "..GGG..", ".GGGGG.", ".GGGGG.", ".GGGGG.", "GGGGGGG", "...C..."],
+  bell: [
+    "...G...",
+    "..GGG..",
+    ".GGGGG.",
+    ".GGGGG.",
+    ".GGGGG.",
+    "GGGGGGG",
+    "...C...",
+  ],
   dollar: ["..G..", ".GGGG", "G.G..", ".GGG.", "..G.G", "GGGG.", "..G.."],
   cat: ["K...K", "KKKKK", "KGKGK", "KKCKK", ".KKK."],
 };
@@ -21,8 +29,15 @@ const W = 10;
 const H = 9;
 
 function grid(): string[][] {
-  const cells = Array.from({ length: ROWS }, () => Array.from({ length: COLS }, () => "N"));
-  const put = (name: string, x: number, y: number, swap: Record<string, string> = {}) => {
+  const cells = Array.from({ length: ROWS }, () =>
+    Array.from({ length: COLS }, () => "N"),
+  );
+  const put = (
+    name: string,
+    x: number,
+    y: number,
+    swap: Record<string, string> = {},
+  ) => {
     MOTIFS[name]?.forEach((row, dy) =>
       [...row].forEach((yarn, dx) => {
         const line = cells[y + dy];
@@ -76,7 +91,13 @@ function grid(): string[][] {
   return cells;
 }
 
-const YARN: Record<string, string> = { N: "#0b6b3c", R: "#d3172f", C: "#fff4dc", G: "#f2b521", K: "#1d1a1a" };
+const YARN: Record<string, string> = {
+  N: "#0b6b3c",
+  R: "#d3172f",
+  C: "#fff4dc",
+  G: "#f2b521",
+  K: "#1d1a1a",
+};
 
 /** The sweater with its price tag. `tag` and `note` are plain text and are escaped here. */
 export function sweater(tag: string, note: string): string {
@@ -89,12 +110,16 @@ export function sweater(tag: string, note: string): string {
       paths[yarn] = `${paths[yarn] ?? ""}M${l} ${t}l5 5l5-5v6l-5 5l-5-5z`;
     }),
   );
-  const safe = (text: string) => text.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
-  const outline = "M222 8Q320 62 418 8L500 34Q560 62 580 130L636 360L548 388L496 226V462H144V226L92 388L4 360L60 130Q80 62 140 34Z";
+  const safe = (text: string) =>
+    text.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
+  const outline =
+    "M222 8Q320 62 418 8L500 34Q560 62 580 130L636 360L548 388L496 226V462H144V226L92 388L4 360L60 130Q80 62 140 34Z";
 
   return `<svg viewBox="0 0 640 474" role="img" aria-label="${safe(`Ugly sweater with a price tag: ${tag}, ${note}`)}">
 <defs><clipPath id="cut"><path d="${outline}"/></clipPath></defs>
-<g clip-path="url(#cut)"><rect width="640" height="474" fill="#07331d"/>${Object.entries(paths)
+<g clip-path="url(#cut)"><rect width="640" height="474" fill="#07331d"/>${Object.entries(
+    paths,
+  )
     .map(([yarn, d]) => `<path d="${d}" fill="${YARN[yarn]}"/>`)
     .join("")}
 <path d="M144 226V462M496 226V462" stroke="#04210f" stroke-width="7" opacity=".55"/><path d="M4 360l88 28l7-24L10 337zM636 360l-88 28l-7-24L630 337z" fill="#d3172f"/></g>

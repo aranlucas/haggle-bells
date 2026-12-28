@@ -62,16 +62,16 @@ Set `HAGGLE_URL` to the exact private HTTPS origin, `PORT=8080` and `HAGGLE_DATA
 
 Every merge to `main` [releases Practice and Live together](docs/deploy.md) on the same Sprite. A signed push starts a clean build and test run. The Sprite checks both services and rolls back if either fails. Live keeps its sign-in settings, connectors and data.
 
-| Setting | What it controls |
-| --- | --- |
-| `HAGGLE_PRIVATE_ADDRESS=yes` | Trust the host’s sign-in as owner access. Use only when every person allowed through is an owner. The app rechecks the private address and locks out host-based access if the check fails. Otherwise use a one-time code. |
-| `HAGGLE_AREA` | Initial town or ZIP before one is saved. You can change it on the request. |
-| `HAGGLE_DATA` | Defaults to `.data`. Keep this out of source control, exports and recordings. |
-| `HAGGLE_SEARCH_MCP_URL` | Optional Eve search endpoint. The default is `http://127.0.0.1:$PORT/api/mcp` with a local access check. |
-| `HAGGLE_GATEWAY` | The owner's DIGITS service origin. Omit for practice or use an empty value with `HAGGLE_RESEARCH=web` for research only. |
-| `HAGGLE_CALLER` | Required for real calls. Only the first name is used. |
-| `HAGGLE_CALLBACK` | Optional callback number in international format. Defaults to the authenticated line. The agent gives it to the shop. |
-| `HAGGLE_PRIVATE_TRANSCRIPTS=yes` | Skip sending call transcripts to the model for Board captions. Chat and discussion replies can still use the configured model. |
+| Setting                          | What it controls                                                                                                                                                                                                          |
+| -------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `HAGGLE_PRIVATE_ADDRESS=yes`     | Trust the host’s sign-in as owner access. Use only when every person allowed through is an owner. The app rechecks the private address and locks out host-based access if the check fails. Otherwise use a one-time code. |
+| `HAGGLE_AREA`                    | Initial town or ZIP before one is saved. You can change it on the request.                                                                                                                                                |
+| `HAGGLE_DATA`                    | Defaults to `.data`. Keep this out of source control, exports and recordings.                                                                                                                                             |
+| `HAGGLE_SEARCH_MCP_URL`          | Optional Eve search endpoint. The default is `http://127.0.0.1:$PORT/api/mcp` with a local access check.                                                                                                                  |
+| `HAGGLE_GATEWAY`                 | The owner's DIGITS service origin. Omit for practice or use an empty value with `HAGGLE_RESEARCH=web` for research only.                                                                                                  |
+| `HAGGLE_CALLER`                  | Required for real calls. Only the first name is used.                                                                                                                                                                     |
+| `HAGGLE_CALLBACK`                | Optional callback number in international format. Defaults to the authenticated line. The agent gives it to the shop.                                                                                                     |
+| `HAGGLE_PRIVATE_TRANSCRIPTS=yes` | Skip sending call transcripts to the model for Board captions. Chat and discussion replies can still use the configured model.                                                                                            |
 
 ## Who can authorize a call
 

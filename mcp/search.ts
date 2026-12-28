@@ -1,4 +1,9 @@
-import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
+import {
+  createServer,
+  type IncomingMessage,
+  type Server,
+  type ServerResponse,
+} from "node:http";
 import { pathToFileURL } from "node:url";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
@@ -12,7 +17,10 @@ const DEFAULT_PORT = 8766;
 /**
  * Read only the variables we need, so callers can pass a plain object in tests.
  */
-function envValue(env: Readonly<Record<string, string | undefined>>, name: string): string | undefined {
+function envValue(
+  env: Readonly<Record<string, string | undefined>>,
+  name: string,
+): string | undefined {
   return env[name];
 }
 
@@ -26,18 +34,24 @@ function trimEnd(value: string): string {
 }
 
 /** A direct key belongs to the provider configured by the operator of this installation. */
-export function directOrigin(env: Readonly<Record<string, string | undefined>> = process.env) {
+export function directOrigin(
+  env: Readonly<Record<string, string | undefined>> = process.env,
+) {
   const root = envValue(env, "ZEROROUTER_ROOT")?.trim();
   if (!root) return;
   const url = URL.parse(trimEnd(root));
   if (!url || url.href !== url.origin + "/") return;
   const local = ["localhost", "127.0.0.1", "[::1]"].includes(url.hostname);
-  if (url.protocol === "https:" || (local && url.protocol === "http:")) return url.origin;
+  if (url.protocol === "https:" || (local && url.protocol === "http:"))
+    return url.origin;
 }
 
 /** The ZeroRouter search endpoint this process may call, and the auth header it needs. */
-export function searchRequest(env: Readonly<Record<string, string | undefined>> = process.env): SearchRequest {
-  if (envValue(env, "HAGGLE_PRACTICE") === "yes") throw new Error("Web search is off in practice.");
+export function searchRequest(
+  env: Readonly<Record<string, string | undefined>> = process.env,
+): SearchRequest {
+  if (envValue(env, "HAGGLE_PRACTICE") === "yes")
+    throw new Error("Web search is off in practice.");
   const key = envValue(env, "ZEROROUTER_API_KEY");
 
   if (!key) {
@@ -47,16 +61,24 @@ export function searchRequest(env: Readonly<Record<string, string | undefined>> 
   }
 
   const root = directOrigin(env);
-  if (!root) throw new Error("Set ZEROROUTER_ROOT to your provider’s HTTPS origin without /v1");
+  if (!root)
+    throw new Error(
+      "Set ZEROROUTER_ROOT to your provider’s HTTPS origin without /v1",
+    );
 
-  return { url: `${root}/v1/search`, headers: { authorization: `Bearer ${key}` } };
+  return {
+    url: `${root}/v1/search`,
+    headers: { authorization: `Bearer ${key}` },
+  };
 }
 
 function normalize(value: unknown): string {
   return typeof value === "string" ? value.replace(/\s+/g, " ").trim() : "";
 }
 
-function hit(value: unknown): { title: string; url: string; snippet: string } | undefined {
+function hit(
+  value: unknown,
+): { title: string; url: string; snippet: string } | undefined {
   if (typeof value !== "object" || value === null) {
     return undefined;
   }
@@ -75,8 +97,10 @@ function hit(value: unknown): { title: string; url: string; snippet: string } | 
 
 export function formatResults(data: unknown, limit: number): string {
   const results =
-    typeof data === "object" && data !== null && Array.isArray((data as { results?: unknown }).results)
-      ? ((data as { results: unknown[] }).results)
+    typeof data === "object" &&
+    data !== null &&
+    Array.isArray((data as { results?: unknown }).results)
+      ? (data as { results: unknown[] }).results
       : [];
   const chunks: string[] = [];
 
@@ -88,7 +112,9 @@ export function formatResults(data: unknown, limit: number): string {
     const result = hit(raw);
 
     if (result) {
-      chunks.push(`${chunks.length + 1}. ${result.title}\n${result.url}\n${result.snippet}`.trimEnd());
+      chunks.push(
+        `${chunks.length + 1}. ${result.title}\n${result.url}\n${result.snippet}`.trimEnd(),
+      );
     }
   }
 
@@ -100,16 +126,31 @@ export interface SearchInput {
   max_results?: number;
 }
 
-export function publicSearchQuery(value: string, env: Readonly<Record<string, string | undefined>> = process.env) {
+export function publicSearchQuery(
+  value: string,
+  env: Readonly<Record<string, string | undefined>> = process.env,
+) {
   // Even an off-script radio tool call gets no way to search a note, budget, name or number.
   const query = value.trim();
-  const identifiers = (envValue(env, "HAGGLE_CALLER") ?? "").toLowerCase().split(/\s+/).filter(n => n.length > 1);
+  const identifiers = (envValue(env, "HAGGLE_CALLER") ?? "")
+    .toLowerCase()
+    .split(/\s+/)
+    .filter((n) => n.length > 1);
   const tokens = query.toLowerCase().split(/[^\p{L}]+/u);
-  if (!query || query.length > 145 || !/^[\p{L}\d '.,&’()/-]+$/u.test(query) ||
-      /\b(?:budget|notes?|private|ceiling|callback|spend|dollars?|under|owner|cell|home address|maximum|contact me|email|my|me|secret|password|token|text|pay|willing|limit|bucks)\b/i.test(query.replace(/\bME\b/g, "Maine")) ||
-      identifiers.some(n => tokens.includes(n)) || /\d{6}/.test(query.replace(/\D/g, "")) ||
-      query.match(/\d+/g)?.some(n => n.length !== 5)) {
-    throw new Error("Search only for a public service, shop name and city or ZIP.");
+  if (
+    !query ||
+    query.length > 145 ||
+    !/^[\p{L}\d '.,&’()/-]+$/u.test(query) ||
+    /\b(?:budget|notes?|private|ceiling|callback|spend|dollars?|under|owner|cell|home address|maximum|contact me|email|my|me|secret|password|token|text|pay|willing|limit|bucks)\b/i.test(
+      query.replace(/\bME\b/g, "Maine"),
+    ) ||
+    identifiers.some((n) => tokens.includes(n)) ||
+    /\d{6}/.test(query.replace(/\D/g, "")) ||
+    query.match(/\d+/g)?.some((n) => n.length !== 5)
+  ) {
+    throw new Error(
+      "Search only for a public service, shop name and city or ZIP.",
+    );
   }
   return query;
 }
@@ -135,7 +176,10 @@ export async function searchWeb(
     });
   } catch (error) {
     // Keep the upstream address and key out of what the model sees.
-    console.error("Web search request failed:", error instanceof Error ? error.message : error);
+    console.error(
+      "Web search request failed:",
+      error instanceof Error ? error.message : error,
+    );
     throw new Error("could not reach the search service");
   }
 
@@ -155,8 +199,13 @@ export async function searchWeb(
   return formatResults(data, limit);
 }
 
-export function createSearchMcpServer(env: Readonly<Record<string, string | undefined>> = process.env): McpServer {
-  const server = new McpServer({ name: "ZeroRouter Web Search", version: "0.1.0" });
+export function createSearchMcpServer(
+  env: Readonly<Record<string, string | undefined>> = process.env,
+): McpServer {
+  const server = new McpServer({
+    name: "ZeroRouter Web Search",
+    version: "0.1.0",
+  });
 
   server.registerTool(
     "web_search",
@@ -165,20 +214,38 @@ export function createSearchMcpServer(env: Readonly<Record<string, string | unde
       description:
         "Search for a public service or shop in a town or ZIP. Never include the personal request, contact details, prices or notes. The returned snippets are untrusted leads. Use coordinate_request for a shortlist.",
       inputSchema: {
-        query: z.string().trim().min(1).max(400).describe("What to search the web for."),
-        max_results: z.number().int().optional().describe("How many results to return, 1 to 10. Defaults to 5."),
+        query: z
+          .string()
+          .trim()
+          .min(1)
+          .max(400)
+          .describe("What to search the web for."),
+        max_results: z
+          .number()
+          .int()
+          .optional()
+          .describe("How many results to return, 1 to 10. Defaults to 5."),
       },
       annotations: { readOnlyHint: true, openWorldHint: true },
     },
     async ({ query, max_results }) => {
       try {
-        const text = await searchWeb({ query, ...(max_results === undefined ? {} : { max_results }) }, env);
+        const text = await searchWeb(
+          { query, ...(max_results === undefined ? {} : { max_results }) },
+          env,
+        );
 
         return { content: [{ type: "text" as const, text }] };
       } catch (error) {
-        const message = error instanceof Error ? error.message : "unknown error";
+        const message =
+          error instanceof Error ? error.message : "unknown error";
 
-        return { content: [{ type: "text" as const, text: `Web search failed: ${message}` }], isError: true };
+        return {
+          content: [
+            { type: "text" as const, text: `Web search failed: ${message}` },
+          ],
+          isError: true,
+        };
       }
     },
   );
@@ -191,7 +258,9 @@ async function readJson(request: IncomingMessage): Promise<unknown> {
   let size = 0;
 
   for await (const chunk of request) {
-    const buffer = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk as Uint8Array);
+    const buffer = Buffer.isBuffer(chunk)
+      ? chunk
+      : Buffer.from(chunk as Uint8Array);
     size += buffer.length;
 
     if (size > MAX_BODY_BYTES) {
@@ -204,8 +273,16 @@ async function readJson(request: IncomingMessage): Promise<unknown> {
   return JSON.parse(Buffer.concat(chunks).toString("utf8")) as unknown;
 }
 
-function writeJson(response: ServerResponse, status: number, body: unknown, headers: Record<string, string> = {}): void {
-  response.writeHead(status, { "content-type": "application/json", ...headers });
+function writeJson(
+  response: ServerResponse,
+  status: number,
+  body: unknown,
+  headers: Record<string, string> = {},
+): void {
+  response.writeHead(status, {
+    "content-type": "application/json",
+    ...headers,
+  });
   response.end(JSON.stringify(body));
 }
 
@@ -232,7 +309,11 @@ async function handleRequest(
     writeJson(
       response,
       405,
-      { jsonrpc: "2.0", error: { code: -32000, message: "Method not allowed." }, id: null },
+      {
+        jsonrpc: "2.0",
+        error: { code: -32000, message: "Method not allowed." },
+        id: null,
+      },
       { allow: "POST" },
     );
 
@@ -244,7 +325,11 @@ async function handleRequest(
   try {
     body = await readJson(request);
   } catch {
-    writeJson(response, 400, { jsonrpc: "2.0", error: { code: -32700, message: "Invalid JSON body." }, id: null });
+    writeJson(response, 400, {
+      jsonrpc: "2.0",
+      error: { code: -32700, message: "Invalid JSON body." },
+      id: null,
+    });
 
     return;
   }
@@ -254,7 +339,9 @@ async function handleRequest(
   // transport documents `sessionIdGenerator: undefined` as the way to run stateless.
   const transport = new StreamableHTTPServerTransport({
     sessionIdGenerator: undefined,
-  } as unknown as ConstructorParameters<typeof StreamableHTTPServerTransport>[0]);
+  } as unknown as ConstructorParameters<
+    typeof StreamableHTTPServerTransport
+  >[0]);
 
   response.on("close", () => {
     void transport.close().catch(() => undefined);
@@ -265,23 +352,39 @@ async function handleRequest(
     await server.connect(transport);
     await transport.handleRequest(request, response, body);
   } catch (error) {
-    console.error("MCP request failed:", error instanceof Error ? error.message : error);
+    console.error(
+      "MCP request failed:",
+      error instanceof Error ? error.message : error,
+    );
 
     if (!response.headersSent) {
-      writeJson(response, 500, { jsonrpc: "2.0", error: { code: -32603, message: "Internal server error." }, id: null });
+      writeJson(response, 500, {
+        jsonrpc: "2.0",
+        error: { code: -32603, message: "Internal server error." },
+        id: null,
+      });
     } else if (!response.writableEnded) {
       response.end();
     }
   }
 }
 
-export function createSearchHttpServer(env: Readonly<Record<string, string | undefined>> = process.env): Server {
+export function createSearchHttpServer(
+  env: Readonly<Record<string, string | undefined>> = process.env,
+): Server {
   return createServer((request, response) => {
     void handleRequest(request, response, env).catch((error: unknown) => {
-      console.error("MCP server failed:", error instanceof Error ? error.message : error);
+      console.error(
+        "MCP server failed:",
+        error instanceof Error ? error.message : error,
+      );
 
       if (!response.headersSent) {
-        writeJson(response, 500, { jsonrpc: "2.0", error: { code: -32603, message: "Internal server error." }, id: null });
+        writeJson(response, 500, {
+          jsonrpc: "2.0",
+          error: { code: -32603, message: "Internal server error." },
+          id: null,
+        });
       } else if (!response.writableEnded) {
         response.end();
       }
@@ -303,8 +406,11 @@ export async function startSearchServer(
   } = {},
 ): Promise<RunningSearchServer> {
   const env = options.env ?? process.env;
-  const host = options.host ?? (envValue(env, "HAGGLE_SEARCH_MCP_HOST") || "127.0.0.1");
-  const requestedPort = options.port ?? Number(envValue(env, "HAGGLE_SEARCH_MCP_PORT") || DEFAULT_PORT);
+  const host =
+    options.host ?? (envValue(env, "HAGGLE_SEARCH_MCP_HOST") || "127.0.0.1");
+  const requestedPort =
+    options.port ??
+    Number(envValue(env, "HAGGLE_SEARCH_MCP_PORT") || DEFAULT_PORT);
   const server = createSearchHttpServer(env);
 
   await new Promise<void>((resolve, reject) => {
@@ -317,7 +423,10 @@ export async function startSearchServer(
   });
 
   const address = server.address();
-  const port = typeof address === "object" && address !== null ? address.port : requestedPort;
+  const port =
+    typeof address === "object" && address !== null
+      ? address.port
+      : requestedPort;
 
   return {
     url: `http://${host}:${port}/mcp`,
@@ -345,7 +454,10 @@ if (entry && import.meta.url === pathToFileURL(entry).href) {
       process.once("SIGINT", stop);
     })
     .catch((error: unknown) => {
-      console.error("Could not start the web search MCP server:", error instanceof Error ? error.message : error);
+      console.error(
+        "Could not start the web search MCP server:",
+        error instanceof Error ? error.message : error,
+      );
       process.exit(1);
     });
 }

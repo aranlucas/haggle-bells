@@ -4,8 +4,15 @@ import { haggleInput } from "../../src/job.ts";
 import { desk, DeskError } from "../lib/desk.ts";
 
 /** Only the owner's own words count as a number they gave. */
-function typedByOwner(messages: readonly { role: string; content: unknown }[]): string {
-  return messages.filter(({ role }) => role === "user").map(({ content }) => (typeof content === "string" ? content : JSON.stringify(content))).join("\n");
+function typedByOwner(
+  messages: readonly { role: string; content: unknown }[],
+): string {
+  return messages
+    .filter(({ role }) => role === "user")
+    .map(({ content }) =>
+      typeof content === "string" ? content : JSON.stringify(content),
+    )
+    .join("\n");
 }
 
 export default defineTool({
@@ -16,7 +23,10 @@ export default defineTool({
     try {
       const view = await (await desk()).plan(input, typedByOwner(ctx.messages));
 
-      return { planned: view.plans.map((plan) => view.names[plan.businessId]), next: "The owner approves each call on the board." };
+      return {
+        planned: view.plans.map((plan) => view.names[plan.businessId]),
+        next: "The owner approves each call on the board.",
+      };
     } catch (error) {
       if (error instanceof PlanError || error instanceof DeskError) {
         return { error: error.message };

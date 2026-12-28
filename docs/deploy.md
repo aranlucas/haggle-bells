@@ -2,11 +2,11 @@
 
 The public repository is the source for both modes. A [Fly Sprite can expose individual services](https://docs.fly.io/sprites/concepts/services). Keep the default URL authenticated. Only trusted maintainers should be able to merge to `main` because the Sprite runs that code.
 
-| Service | Port | Access | Purpose |
-| --- | --- | --- | --- |
-| `http` | 8080 | Authenticated | The Live desk, owner data, Board and phone |
-| `demo` | 8090 | Public | Practice page, optional question planner and fixed sign-in redirect |
-| `releases` | 8091 | Public endpoint with signed requests | Accept GitHub push notifications |
+| Service    | Port | Access                               | Purpose                                                             |
+| ---------- | ---- | ------------------------------------ | ------------------------------------------------------------------- |
+| `http`     | 8080 | Authenticated                        | The Live desk, owner data, Board and phone                          |
+| `demo`     | 8090 | Public                               | Practice page, optional question planner and fixed sign-in redirect |
+| `releases` | 8091 | Public endpoint with signed requests | Accept GitHub push notifications                                    |
 
 ## Set up automatic releases
 

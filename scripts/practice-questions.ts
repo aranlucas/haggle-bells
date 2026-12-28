@@ -15,14 +15,21 @@ export function questionsFor(plan: Planner) {
   return async (req: IncomingMessage, res: ServerResponse) => {
     res.setHeader("Cache-Control", "no-store");
     res.setHeader("X-Content-Type-Options", "nosniff");
-    const fail = (code: number) => { res.writeHead(code).end(); };
+    const fail = (code: number) => {
+      res.writeHead(code).end();
+    };
     if (req.method !== "POST") {
       res.setHeader("Allow", "POST");
       return fail(405);
     }
-    if (req.headers["x-haggle-practice"] !== "1" ||
-        (req.headers["sec-fetch-site"] && req.headers["sec-fetch-site"] !== "same-origin")) return fail(403);
-    if (req.headers["content-type"]?.split(";")[0] !== "application/json") return fail(415);
+    if (
+      req.headers["x-haggle-practice"] !== "1" ||
+      (req.headers["sec-fetch-site"] &&
+        req.headers["sec-fetch-site"] !== "same-origin")
+    )
+      return fail(403);
+    if (req.headers["content-type"]?.split(";")[0] !== "application/json")
+      return fail(415);
     if (Number(req.headers["content-length"]) > 2048) return fail(413);
 
     let body = "";
@@ -32,9 +39,15 @@ export function questionsFor(plan: Planner) {
         body += chunk;
         if (Buffer.byteLength(body) > 2048) return fail(413);
       }
-    } catch { return fail(400); }
+    } catch {
+      return fail(400);
+    }
     let value: unknown;
-    try { value = JSON.parse(body); } catch { return fail(400); }
+    try {
+      value = JSON.parse(body);
+    } catch {
+      return fail(400);
+    }
     const input = questionInput.safeParse(value);
     if (!input.success) return fail(400);
 
@@ -48,19 +61,28 @@ export function questionsFor(plan: Planner) {
       hourly = 0;
       hourStart = now;
     }
-    const client = String(req.headers["fly-client-ip"] ?? req.socket.remoteAddress);
+    const client = String(
+      req.headers["fly-client-ip"] ?? req.socket.remoteAddress,
+    );
     const perClient = clients.get(client) ?? 0;
-    if (running >= 4 || total >= 30 || hourly >= 300 || perClient >= 8) return fail(429);
+    if (running >= 4 || total >= 30 || hourly >= 300 || perClient >= 8)
+      return fail(429);
     clients.set(client, perClient + 1);
     total++;
     hourly++;
     running++;
     try {
       const result = checkPlan(input.data, await plan(input.data));
-      res.writeHead(200, { "Content-Type": "application/json; charset=utf-8" }).end(JSON.stringify(result));
-    } catch { fail(503); }
-    finally { running--; }
+      res
+        .writeHead(200, { "Content-Type": "application/json; charset=utf-8" })
+        .end(JSON.stringify(result));
+    } catch {
+      fail(503);
+    } finally {
+      running--;
+    }
   };
 }
 
-export const connect = (endpoint: string) => questionsFor(practicePlanner(endpoint));
+export const connect = (endpoint: string) =>
+  questionsFor(practicePlanner(endpoint));
