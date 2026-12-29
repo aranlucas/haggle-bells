@@ -20,18 +20,33 @@ type Session = { guest: true } | { view: View; canPair: boolean };
 function MyQuotes({
   connected,
   signIn = false,
+  workos = false,
+  authFailed = false,
 }: {
   connected: () => Promise<void>;
   signIn?: boolean;
+  workos?: boolean;
+  authFailed?: boolean;
 }) {
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   return (
-    <details className="account" id="my-quotes" open={signIn}>
+    <details className="account" id="my-quotes" open={signIn || authFailed}>
       <summary>
         <Icon name="safe" /> {signIn ? "Owner sign-in" : "My quotes"}{" "}
         <Icon name="down" />
       </summary>
+      {workos && (
+        <form action="/eve/v1/board/workos" method="get">
+          <button type="submit">Sign in with WorkOS</button>
+          {authFailed && (
+            <p role="alert" className="trouble">
+              Couldn’t open Live. Use the verified owner account or a one-time
+              code.
+            </p>
+          )}
+        </form>
+      )}
       <form
         onSubmit={async (e) => {
           e.preventDefault();
@@ -161,7 +176,15 @@ async function ask<T>(path: string, data?: unknown): Promise<T> {
 }
 
 /** Refreshes never submit a plan. Ignore late reads and older responses after a newer action. */
-export function Live({ singleSite = false }: { singleSite?: boolean }) {
+export function Live({
+  singleSite = false,
+  workos = false,
+  authFailed = false,
+}: {
+  singleSite?: boolean;
+  workos?: boolean;
+  authFailed?: boolean;
+}) {
   const [view, setView] = useState<View>();
   const [practice, setPractice] = useState(false);
   const [acting, setActing] = useState(0);
@@ -273,6 +296,8 @@ export function Live({ singleSite = false }: { singleSite?: boolean }) {
           <section className="sheet">
             <h2>Open your live desk</h2>
             <MyQuotes
+              workos={workos}
+              authFailed={authFailed}
               signIn
               connected={async () => {
                 setGuest(false);
@@ -301,6 +326,8 @@ export function Live({ singleSite = false }: { singleSite?: boolean }) {
         }
         access={
           <MyQuotes
+            workos={workos}
+            authFailed={authFailed}
             connected={async () => {
               setGuest(false);
               setTrouble("");

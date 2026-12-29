@@ -28,4 +28,5 @@ if [[ -f .eve-port ]]; then
   EVE_NEXT_PRODUCTION_PORT=$(<.eve-port)
   export EVE_NEXT_PRODUCTION_PORT
 fi
-exec node_modules/.bin/next start -H 0.0.0.0 -p "${PORT:-8080}"
+# Only the Live server reads these credentials, outside release directories.
+exec node --env-file-if-exists="$HAGGLE_DATA/workos.env" node_modules/.bin/next start -H 0.0.0.0 -p "${PORT:-8080}"

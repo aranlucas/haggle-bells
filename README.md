@@ -6,11 +6,15 @@
 
 **Practice** needs no account. Try “Repair a cracked bridge on my acoustic guitar in Tacoma.” Pip sends the job description to a model for questions. Holly looks up real shops. Vercel Board coordinates the work. Practice simulates calls, prices and callbacks without contacting a business. Leave out private information. Each tab gets a temporary server desk that expires after 30 minutes of inactivity. Reloading starts a new session.
 
-**Live** on the same site requires an owner sign-in. Choose **Live** and enter the one-time code from a paired browser or the Sprite command below. A code expires after five minutes and grants owner access for 14 days. Keep it private. Use **Sign out of Live** on shared devices.
+**Live** on the same site requires an owner sign-in. Choose **Live → Sign in with WorkOS** and verify the configured owner email, or enter the one-time code from a paired browser or the Sprite command below. A code expires after five minutes and grants owner access for 14 days. Keep it private. Use **Sign out of Live** on shared devices.
 
 ```sh
 fly sprites exec -s haggle-bells -- sh -c 'cd ~/haggle-bells/current && HAGGLE_DATA="$HOME/haggle-bells/.data" npm run code'
 ```
+
+To enable WorkOS AuthKit on your own desk, register `${HAGGLE_URL}/eve/v1/board/workos/callback` as a [redirect URI](https://workos.com/docs/reference/authkit/redirect-uri). Set `WORKOS_CLIENT_ID`, `WORKOS_API_KEY` and `HAGGLE_OWNER_EMAIL` on the Live server only. The Sprite launcher can read these three settings from a mode-600 `$HAGGLE_DATA/workos.env` file. Restart the service after changes. Use HTTPS or localhost. Without these settings the code flow remains available.
+
+WorkOS verifies identity before the app issues its existing 14-day owner cookie. A different account, an unverified email or an impersonated session cannot open Live. Signing out clears this browser’s Live cookie. Changing the configured email does not revoke existing cookies. DIGITS authorization and call approval remain separate.
 
 Switching modes never copies a draft, shares quotes or approves a call. To watch real Vercel Board tasks move between agents using a fictional job, run the local practice desk below.
 

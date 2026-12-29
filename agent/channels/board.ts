@@ -4,6 +4,7 @@ import { ACTIONS } from "../lib/actions.ts";
 import { IntakeError } from "../../src/intake.ts";
 import { NotAllowed } from "../../src/engine.ts";
 import { PlanError } from "../../src/plan.ts";
+import { workosLogin } from "../../src/workos.ts";
 import { SignInError } from "../../src/signin.ts";
 import { desk, DeskError, KNOCK_HEADER } from "../lib/desk.ts";
 
@@ -47,6 +48,12 @@ async function answer(run: () => Promise<Response>): Promise<Response> {
 /** The board's own routes. A person's button press is the only thing that can start a call. */
 export default defineChannel({
   routes: [
+    GET("/eve/v1/board/workos", (request) =>
+      answer(async () => workosLogin(request, await desk())),
+    ),
+    GET("/eve/v1/board/workos/callback", (request) =>
+      answer(async () => workosLogin(request, await desk())),
+    ),
     GET("/eve/v1/board/owner", (request) =>
       answer(async () => {
         const at = await desk();
