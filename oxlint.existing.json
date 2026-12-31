@@ -3,5 +3,13 @@
   "categories": {
     "correctness": "error"
   },
-  "ignorePatterns": [".eve/**", "dist-demo/**"]
+  "ignorePatterns": [
+    "**/node_modules/**",
+    ".eve/**",
+    ".next/**",
+    ".output/**",
+    ".nitro/**",
+    "dist-demo/**",
+    "dist-preview/**"
+  ]
 }

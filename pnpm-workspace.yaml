@@ -1,0 +1,3 @@
+# The matching platform binary is locked as an optional esbuild dependency.
+allowBuilds:
+  "esbuild": false

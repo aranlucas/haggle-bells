@@ -176,7 +176,7 @@ trap 'exit 130' INT TERM
 
 tar -xzf - --no-same-owner -C "$candidate"
 cd "$candidate"
-[[ -x sprite-start.sh && -f package-lock.json && ! -e .data && ! -e .env ]]
+[[ -x sprite-start.sh && -f pnpm-lock.yaml && -f pnpm-workspace.yaml && -f oxlint.existing.json && ! -e .data && ! -e .env ]]
 printf '%s\n' "$sha" >.deployed-commit
 # Next bakes Eve's port into its routes. Pick a fresh one for this release,
 # so its preflight can run beside the old desk with no access to its state.
@@ -187,26 +187,36 @@ read -r port eve < <(node -e '
     console.log(a.address().port,b.address().port); a.close(); b.close();
   }));')
 printf '%s\n' "$eve" >.eve-port
-clean=(env -i "HOME=$HOME" "PATH=$PATH" NEXT_TELEMETRY_DISABLED=1 "EVE_NEXT_PRODUCTION_PORT=$eve")
+# Bootstrap the repository's pinned pnpm in this release's scratch directory
+# when the host has only Node and npm. Leave global tools and service PATH alone.
+build_path="$PATH"
+if ! command -v pnpm >/dev/null; then
+  manager=$(node -p 'require("./package.json").packageManager')
+  [[ $manager =~ ^pnpm@[0-9]+\.[0-9]+\.[0-9]+$ ]] || exit 1
+  env -i "HOME=$HOME" "PATH=$PATH" npm install --prefix "$scratch/tools" \
+    --no-save --ignore-scripts --no-audit --no-fund "$manager"
+  build_path="$scratch/tools/node_modules/.bin:$PATH"
+fi
+clean=(env -i "HOME=$HOME" "PATH=$build_path" HUSKY=0 NEXT_TELEMETRY_DISABLED=1 "EVE_NEXT_PRODUCTION_PORT=$eve")
 echo "Building $sha in a new directory."
-"${clean[@]}" npm ci --no-audit --no-fund >"$scratch/install.log" 2>&1 ||
+"${clean[@]}" pnpm install --frozen-lockfile >"$scratch/install.log" 2>&1 ||
   { echo "Dependency installation failed." >&2; tail -n 12 "$scratch/install.log" >&2; exit 1; }
 if [[ $mode == pull ]]; then
   # No hosted runner is involved. Run the same checks in this clean build,
   # including the failure and rollback fixture, before touching the service.
   "${clean[@]}" bash test/deploy-sprite.sh >"$scratch/rollback.log" 2>&1 ||
     { echo "Release self-test failed." >&2; exit 1; }
-  "${clean[@]}" npm run check >"$scratch/tests.log" 2>&1 ||
+  "${clean[@]}" pnpm run check >"$scratch/tests.log" 2>&1 ||
     { echo "Tests failed." >&2; tail -n 16 "$scratch/tests.log" >&2; exit 1; }
   tail -n 8 "$scratch/tests.log"
-  "${clean[@]}" npm run build:preview >"$scratch/practice.log" 2>&1 ||
+  "${clean[@]}" pnpm run build:preview >"$scratch/practice.log" 2>&1 ||
     { echo "Offline preview failed." >&2; exit 1; }
 fi
 if [[ $mode == pull || $publish == true ]]; then
-  "${clean[@]}" npm run build:demo >>"$scratch/practice.log" 2>&1 ||
+  "${clean[@]}" pnpm run build:demo >>"$scratch/practice.log" 2>&1 ||
     { echo "Hosted practice build failed." >&2; exit 1; }
 fi
-"${clean[@]}" NEXT_PUBLIC_HAGGLE_PRACTICE_ORIGIN="$practice_origin" npm run build >"$scratch/build.log" 2>&1 ||
+"${clean[@]}" NEXT_PUBLIC_HAGGLE_PRACTICE_ORIGIN="$practice_origin" pnpm run build >"$scratch/build.log" 2>&1 ||
   { echo "Release build failed." >&2; tail -n 20 "$scratch/build.log" >&2; exit 1; }
 setsid "${clean[@]}" "HAGGLE_RELEASE=$sha" HAGGLE_PRACTICE=yes "HAGGLE_DATA=$scratch/practice" \
   "HAGGLE_URL=http://127.0.0.1:$port" "PORT=$port" node_modules/.bin/next start -H 127.0.0.1 -p "$port" \

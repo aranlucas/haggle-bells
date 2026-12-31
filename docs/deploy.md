@@ -10,10 +10,12 @@ The public repository is the source for both modes. A [Fly Sprite can expose ind
 
 ## Set up automatic releases
 
-The installed listener runs outside the checkout. Back up its `pull-main.sh`
-and install the version here before switching the repository to pnpm. It
-selects the lockfile from the commit it is deploying, so an older npm release
-can still be rolled back. Current releases continue to use `npm ci`.
+For an existing listener, back up the installed `pull-main.sh` and replace it
+with the version here before the first pnpm release. It selects the archive
+inputs at the exact commit being deployed and also accepts older npm releases.
+The listener runs the file for each push. The release build can use an installed
+pnpm or bootstrap the pinned version under its temporary directory. Keep Node
+24 and npm available. A clean release never installs tools globally.
 
 1. Start with the [private Sprite setup](../README.md#run-on-your-own-flyio-sprite). Register `http` with working directory `$HOME/haggle-bells` and the absolute path to its `sprite-start.sh` as its command. Set `HAGGLE_DATA` to the absolute path of `$HOME/haggle-bells/.data`. Keep `HAGGLE_URL`, `HAGGLE_MODEL_URL`, `HAGGLE_PRIVATE_ADDRESS=yes` and the phone configuration on this service. Leave `HAGGLE_PRACTICE` and `HAGGLE_LOCAL_DEMO` unset.
 2. On the Sprite, create `$HOME/.local/share/haggle-bells/deploy` with mode 700. Install [deploy-hook.mjs](../scripts/deploy-hook.mjs) and [pull-main.sh](../scripts/pull-main.sh) there. These two files stay outside releases. Update them separately and restart the listener if its code changes.
@@ -39,7 +41,7 @@ fly sprites services register -s "$SPRITE" demo --port 8090 --protocol http \
   --env HAGGLE_LIVE_ORIGIN="$LIVE_ORIGIN"
 ```
 
-Pass `--env HAGGLE_QUESTIONS_URL="$MODEL_CONNECTOR"` with the same credential-free connector URL used for Live. It must support chat and search. Never pass a key or the Live environment. Verify the page over loopback on port 8090 before exposing it. GET and HEAD serve the index and the exact path `/live` redirects to sign-in. POST `/practice` accepts typed desk actions and returns a random per-tab token. Each desk uses its own temporary directory and Board. Inactive sessions expire after 30 minutes. The demo never exposes the private Board inspector, owner routes or phone gateway. AI intake and simulated calls fail explicitly when the model is unavailable. The offline `npm run build:preview` export works without network access.
+Pass `--env HAGGLE_QUESTIONS_URL="$MODEL_CONNECTOR"` with the same credential-free connector URL used for Live. It must support chat and search. Never pass a key or the Live environment. Verify the page over loopback on port 8090 before exposing it. GET and HEAD serve the index and the exact path `/live` redirects to sign-in. POST `/practice` accepts typed desk actions and returns a random per-tab token. Each desk uses its own temporary directory and Board. Inactive sessions expire after 30 minutes. The demo never exposes the private Board inspector, owner routes or phone gateway. AI intake and simulated calls fail explicitly when the model is unavailable. The offline `pnpm run build:preview` export works without network access.
 
 ```sh
 fly sprites config update -s "$SPRITE" --public-service demo --yes
@@ -88,7 +90,7 @@ Sprites sleep when idle, so a timer inside the app would never fire. A [Sprite a
 fly sprites automations create -s "$SPRITE" dash --paused \
   --cron '0 7 * * *' --timezone America/Los_Angeles \
   --exec --after sleep_if_woken --timeout 10m -- \
-  sh -c "cd ~/haggle-bells/current && HAGGLE_DATA=\$HOME/haggle-bells/.data HAGGLE_URL=$ORIGIN npm run -s watch"
+  sh -c "cd ~/haggle-bells/current && HAGGLE_DATA=\$HOME/haggle-bells/.data HAGGLE_URL=$ORIGIN node web/watch.mjs"
 fly sprites automations run -s "$SPRITE" dash
 fly sprites automations get -s "$SPRITE" dash
 fly sprites automations resume -s "$SPRITE" dash

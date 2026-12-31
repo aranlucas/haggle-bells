@@ -19,9 +19,9 @@ On a Live desk nobody presses that button. A Sprite automation wakes the machine
 
 [Open the public practice desk](https://haggle-bells-dtpg.sprites.app/) and stay in **Practice** for the full walkthrough. Pip sends a short job description to a model for questions. Use fictional details. Each tab uses a temporary server desk. Real shop research and AI-simulated quotes vary by run. The desk expires after 30 minutes of inactivity. **Live** requires WorkOS owner sign-in or a one-time owner code on the same site. You can complete the demo without signing in.
 
-Use Node 24 or newer. From the repository root, run `npm ci` once, then `npm run build:preview`. Open `dist-preview/index.html` in a browser. It works offline, uses fictional shops and prices, and forgets the run when you reload.
+Use Node 24 or newer. From the repository root, run `pnpm install --frozen-lockfile` once, then `pnpm run build:preview`. Open `dist-preview/index.html` in a browser. It works offline, uses fictional shops and prices, and forgets the run when you reload.
 
-For the scripted walkthrough below with a real local Vercel Board, run `npm run practice -- --offline` and open the localhost address printed in your terminal. Both demos simulate the phone calls.
+For the scripted walkthrough below with a real local Vercel Board, run `pnpm run practice --offline` and open the localhost address printed in your terminal. Both demos simulate the phone calls.
 
 ## Reproduce the offline example
 
@@ -46,4 +46,4 @@ In web-only mode, expand a result on Holly’s shortlist to show the shop’s pa
 
 For another run, stop after the first three calls. In **Break room board**, type “Please keep prices private”, select **Keep rival prices private** and choose **Pin to board**. Open Brake Dancers’ details and review its callback again. Tinsel can still ask for a discount, but the rival price has disappeared. Posting on the board never starts a call.
 
-The server version restores the board when restarted with the same data directory. Each launch of `npm run practice` starts a fresh session. Press Ctrl+C to close it and remove that session’s temporary data.
+The server version restores the board when restarted with the same data directory. Each launch of `pnpm run practice` starts a fresh session. Press Ctrl+C to close it and remove that session’s temporary data.
