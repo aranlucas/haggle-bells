@@ -7,7 +7,10 @@ export type Act = (
   ...args:
     | ["switch", { base: string; id: string }]
     | ["request" | "search", { base: string; input: Turn }]
-    | ["edit" | "reset" | "prepare", { base: string }]
+    | ["edit" | "reset" | "prepare" | "roadbook", { base: string }]
+    | ["receipts", { base: string; input: { text: string } }]
+    | ["forget", { base: string; id?: string }]
+    | ["watch", { base: string; jump?: boolean; area?: string }]
     | ["collect", Approval[]]
     | ["approve", Approval]
     | ["choose", { businessId: string; jobId: string; total: number }]
@@ -104,6 +107,7 @@ export function Do({
   id,
   label,
   disabled,
+  working,
 }: {
   run: () => Promise<void>;
   children: ReactNode;
@@ -111,6 +115,7 @@ export function Do({
   id?: string;
   label?: string;
   disabled?: boolean;
+  working?: string;
 }) {
   const [busy, setBusy] = useState(false);
   const [trouble, setTrouble] = useState("");
@@ -136,7 +141,7 @@ export function Do({
           }
         }}
       >
-        {children}
+        {(busy && working) || children}
       </button>
       {trouble && (
         <p role="alert" className="trouble">

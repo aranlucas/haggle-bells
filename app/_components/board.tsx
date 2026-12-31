@@ -6,6 +6,7 @@ import type { View } from "../../src/view.ts";
 import { FirstCalls, InProgress, Researching } from "./calls.tsx";
 import { Compare } from "./compare.tsx";
 import { Do, Elf, failure, Icon, type Props } from "./controls.tsx";
+import { Dash, DashNote, Garage } from "./garage.tsx";
 import { Pinboard } from "./pinboard.tsx";
 import { Details, Request } from "./request.tsx";
 import { sweater } from "./sweater.ts";
@@ -15,6 +16,7 @@ const CREW = [
   ["Pip", "Checks the job and separates extras."],
   ["Holly", "Checks shop pages, service and local lines."],
   ["Tinsel", "Each shop gets its own caller."],
+  ["Dash", "Reads car receipts and wakes the crew on time."],
   ["Clove", "Checks the math and the shop’s words."],
 ] as const;
 
@@ -177,7 +179,7 @@ function Crew({ view, act }: Props) {
           <ul>
             {CREW.map(([name, task]) => (
               <li key={name}>
-                <Elf name={name} />
+                {name === "Dash" ? <Dash /> : <Elf name={name} />}
                 <span>
                   <b>{name}</b> · {task}
                 </span>
@@ -301,6 +303,19 @@ export function Board({
     calling?.id,
     view.choice,
   ].join("-");
+  const garage = (
+    <Garage
+      view={view}
+      act={async (...args) => {
+        setChecking(true);
+        try {
+          await act(...args);
+        } finally {
+          setChecking(false);
+        }
+      }}
+    />
+  );
   const panel = useRef<HTMLElement>(null);
   const last = useRef(stage);
   useEffect(() => {
@@ -407,6 +422,8 @@ export function Board({
             )}
           </p>
         )}
+        {step < 3 && !calling && <DashNote view={view} />}
+        {step === 0 && !!view.garage?.receipts.length && garage}
         <section
           key={currentId}
           className="sheet"
@@ -444,6 +461,7 @@ export function Board({
             <Compare key={view.jobId} view={view} act={act} />
           )}
         </section>
+        {step === 0 && !view.garage?.receipts.length && garage}
         <details
           className="breakroom"
           open={boardOpen}

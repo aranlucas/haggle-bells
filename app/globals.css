@@ -1266,10 +1266,9 @@ blockquote {
 }
 .offer {
   display: grid;
-  grid-template-columns: minmax(25%, 1.2fr) minmax(21%, 1fr) minmax(
-      27%,
-      1.2fr
-    ) auto;
+  grid-template-columns:
+    minmax(25%, 1.2fr) minmax(21%, 1fr) minmax(27%, 1.2fr)
+    auto;
   gap: 1rem;
   align-items: center;
   padding: 0.6rem 0.78rem;
@@ -1495,7 +1494,7 @@ button.pick {
   margin: 0.85rem 0;
 }
 .sheet > .account {
-  margin: .85rem 0 0.5rem;
+  margin: 0.85rem 0 0.5rem;
 }
 .account summary {
   min-height: 2rem;
@@ -2387,5 +2386,139 @@ button.pick {
   }
   .beat-line {
     max-width: 100%;
+  }
+}
+
+/* Dash keeps one paper card per car. The rubber stamps say what a shop may charge for. */
+.dash {
+  width: 5.9rem;
+  flex: none;
+  filter: drop-shadow(0 2px 2px #3c240d40);
+}
+.sheet + .garage,
+.garage + .sheet {
+  margin-top: 1.4rem;
+}
+.add-receipts > label {
+  display: block;
+  margin-bottom: 0.35rem;
+}
+.add-receipts textarea {
+  width: 100%;
+  font-size: 1rem;
+}
+.add-receipts .actions {
+  margin-block: 0.7rem 0.5rem;
+}
+.tasks {
+  list-style: none;
+  padding: 0;
+  margin-block: 0.9rem;
+  border-top: 2px dashed var(--rule);
+}
+.tasks li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.7rem 0.2rem;
+  border-bottom: 2px dashed var(--rule);
+}
+.tasks label {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.75rem;
+  min-width: 0;
+}
+.tasks input {
+  flex: none;
+  margin-top: 0.2rem;
+}
+.tasks b {
+  display: block;
+  font-size: 1.12rem;
+}
+.tasks b::first-letter {
+  text-transform: uppercase;
+}
+.tasks small,
+.tasks q {
+  display: block;
+  color: var(--quiet);
+}
+.tasks q,
+.paperwork q {
+  font-size: 0.89rem;
+  font-style: italic;
+}
+.stamp {
+  flex: none;
+  transform: rotate(-4deg);
+  padding: 0.22em 0.65em;
+  border: 0.16em solid;
+  border-radius: 0.4em;
+  font-weight: 950;
+  text-transform: uppercase;
+  font-size: 0.86rem;
+  color: var(--red);
+}
+.proof .stamp {
+  color: #7d5200;
+  transform: rotate(3deg);
+}
+.done .stamp {
+  color: var(--fir);
+  transform: rotate(-2deg);
+}
+.garage .town {
+  display: flex;
+  align-items: center;
+  gap: 0.7rem;
+}
+.garage .town input {
+  width: min(17rem, 100%);
+}
+.garage-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.5rem 1.5rem;
+  margin-block: 0.8rem 0.4rem;
+}
+.garage-foot small {
+  flex: 1 1 18rem;
+}
+.paperwork ul {
+  list-style: none;
+  padding: 0;
+}
+.paperwork li {
+  padding-block: 0.5rem;
+}
+.paperwork li q {
+  display: block;
+}
+.dash-note {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  margin-bottom: 1rem;
+  padding: 0.7rem 1.1rem;
+  border-radius: 0.85rem;
+  background: #fff0bf;
+  box-shadow: var(--raised);
+}
+.dash-note .dash {
+  width: 4rem;
+}
+@media (max-width: 680px) {
+  .garage .dash {
+    width: 4.4rem;
+  }
+  .stamp {
+    font-size: 0.75rem;
+  }
+  .tasks li {
+    gap: 0.5rem;
   }
 }

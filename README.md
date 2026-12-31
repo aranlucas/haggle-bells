@@ -6,6 +6,10 @@
 
 **Practice** needs no account. Try “Repair a cracked bridge on my acoustic guitar in Tacoma.” Pip sends the job description to a model for questions. Holly looks up real shops. Vercel Board coordinates the work. Practice simulates calls, prices and callbacks without contacting a business. Leave out private information. Each tab gets a temporary server desk that expires after 30 minutes of inactivity. Reloading starts a new session.
 
+**New: Dash, the car elf.** Paste old service receipts, or choose **Open the sample glovebox**. Dash reads them, works out how far you drive in a year and names the date of the next service. The shop's $689 package includes two filters the receipts show were already replaced, so Dash leaves them out. On a Live desk a daily Sprite automation wakes Dash, who can start the request and have Holly find shops 30 days ahead. Every call still waits for you. [See it in a minute](docs/demo.md).
+
+**Challenge: Beat the Elf.** You run the shop and Holly calls for a price. Talk or type and see who bargains better. Voice uses the Sprite's Deepgram connector. The app finds a connected one by itself in single-site mode. Without it you can still type.
+
 **Live** on the same site requires an owner sign-in. Choose **Live → Sign in with WorkOS** and verify the configured owner email, or enter the one-time code from a paired browser or the Sprite command below. A code expires after five minutes and grants owner access for 14 days. Keep it private. Use **Sign out of Live** on shared devices.
 
 ```sh
@@ -37,6 +41,7 @@ Choose **Try the Subaru example**, then **Check my request**. Answer “Seattle,
 
 ## How the crew works
 
+- **Dash** keeps the car's receipts. A model finds the dates, odometer readings and finished work. Code then matches each quote to the receipt word for word and drops anything it cannot find. Dates and mileage are plain arithmetic, using [Subaru's schedule](https://cdn.subarunet.com/stis/doc/warrantyBooklet/2020_war_and_maint__020720.pdf). Missing proof is marked **Check first**, never assumed done or due. The notebook stays in the desk's data directory. VINs, phone numbers and emails are removed before the model sees a receipt.
 - **Pip** uses the Vercel AI SDK to suggest a trade and up to three questions when you start a job. An [oil change](docs/demo.md#try-a-different-job) might need oil type and filter preference. A guitar repair might need string type. A complete request can go straight to review. Pick an answer, write your own or skip an optional one. Confirmed details follow every shop and callback. AI Practice reports model failures so you can retry. The offline exercise uses built-in prompts.
 - **The desk** validates the answers and keeps required choices explicit. For the [US 2020 Forester](https://www.subaru.com/services/vehicles/pdf/trimComparison/2020/FOR#page=4), rear brakes use discs. “I'm not sure” asks about inspection, its cost and a separate installed price for both rotors if needed. Other vehicles require the shop to confirm fit.
 - **Holly** claims the research task after the scope report. ZeroRouter searches use a service, area and any requested public business names. The site reader checks service, locality, a published local number, ambiguity and duplicate listings. A ZIP search can miss shops just across the boundary. Review the links, switch to a town or add an owner-confirmed main line. A listing proves neither a price nor availability.
@@ -82,6 +87,7 @@ Every merge to `main` [releases Practice and Live together](docs/deploy.md) on t
 | -------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `HAGGLE_PRIVATE_ADDRESS=yes`     | Trust the host’s sign-in as owner access. Use only when every person allowed through is an owner. The app rechecks the private address and locks out host-based access if the check fails. Otherwise use a one-time code. |
 | `HAGGLE_AREA`                    | Initial town or ZIP before one is saved. You can change it on the request.                                                                                                                                                |
+| `HAGGLE_ROADBOOK_URL`            | Optional HTTPS origin of a [Forester Roadbook](https://github.com/aranlucas/subaru) service log. Dash copies completed work, dates and mileage from it before each check. Costs and notes stay there. Live only.          |
 | `HAGGLE_DATA`                    | Defaults to `.data`. Keep this out of source control, exports and recordings.                                                                                                                                             |
 | `HAGGLE_SEARCH_MCP_URL`          | Optional Eve search endpoint. The default is `http://127.0.0.1:$PORT/api/mcp` with a local access check.                                                                                                                  |
 | `HAGGLE_GATEWAY`                 | The owner's DIGITS service origin. Omit for practice or use an empty value with `HAGGLE_RESEARCH=web` for research only.                                                                                                  |
@@ -114,4 +120,4 @@ The tests exercise ordinary language, incomplete and conflicting prices, untrust
 - `src/engine.ts`, `src/plan.ts`, `src/quote.ts` and `src/audit.ts` govern consent, scripts and price evidence. `src/check-notes.ts` displays partial figures separately.
 - The Next.js app and offline rehearsal share `app/_components`, `src/workshop.ts` and `src/practice.ts`.
 
-Two earlier projects by the owner helped here. The separate DIGITS call agent handles real calls via `src/digits.ts`. The Eve setup and test doubles follow the owner's digits-agent project.
+Three earlier projects by the owner helped here. Dash's schedule and mileage estimate follow the owner's Forester Roadbook project. The separate DIGITS call agent handles real calls via `src/digits.ts`. The Eve setup and test doubles follow the owner's digits-agent project.

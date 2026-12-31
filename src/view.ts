@@ -2,6 +2,7 @@ import { auditCall, type Slip } from "./audit.ts";
 import { firstName } from "./plan.ts";
 import type { Haggle, State } from "./engine.ts";
 import type { ViewPost } from "./posts.ts";
+import type { GarageView } from "./garage.ts";
 import { comparable } from "./quote.ts";
 import { compare, type Comparison, type Work } from "./workshop.ts";
 import type { Business, CallPlan, Fee, Line, Quote } from "./types.ts";
@@ -54,6 +55,8 @@ export interface View {
   revision?: string;
   requests?: RequestSummary[];
   work?: Work;
+  /** The owner's car and what Dash knows about it. */
+  garage?: GarageView;
   area?: string;
   radio?: boolean;
   offline?: boolean;

@@ -2,11 +2,11 @@
 
 The public repository is the source for both modes. A [Fly Sprite can expose individual services](https://docs.fly.io/sprites/concepts/services). Start with the default URL authenticated. In single-site mode the app enforces owner access and the practice worker stays behind Fly authentication. Only trusted maintainers should be able to merge to `main` because the Sprite runs that code.
 
-| Service    | Port | Access                               | Purpose                                                             |
-| ---------- | ---- | ------------------------------------ | ------------------------------------------------------------------- |
-| `http`     | 8080 | Public in single-site mode           | Practice homepage and owner-only Live desk                          |
-| `demo`     | 8090 | Authenticated in single-site mode    | Isolated Practice worker |
-| `releases` | 8091 | Public endpoint with signed requests | Accept GitHub push notifications                                    |
+| Service    | Port | Access                               | Purpose                                    |
+| ---------- | ---- | ------------------------------------ | ------------------------------------------ |
+| `http`     | 8080 | Public in single-site mode           | Practice homepage and owner-only Live desk |
+| `demo`     | 8090 | Authenticated in single-site mode    | Isolated Practice worker                   |
+| `releases` | 8091 | Public endpoint with signed requests | Accept GitHub push notifications           |
 
 ## Set up automatic releases
 
@@ -74,3 +74,21 @@ fly sprites exec -s "$SPRITE" -- sh -ec '
 Check GitHub’s recent deliveries and the `releases` service log if these differ. Redeliver a push to retry after a busy desk or transient failure. The worker always uses the latest `main`. Revert an unwanted change on `main` to roll it back.
 
 On Linux, `bash test/deploy-sprite.sh` exercises an isolated rollout, access checks and recovery from failed Live and Practice restarts.
+
+## Wake Dash every morning
+
+Sprites sleep when idle, so a timer inside the app would never fire. A [Sprite automation](https://docs.fly.io/sprites) wakes the machine instead. From the operator's machine, with `ORIGIN` set to the desk's `HAGGLE_URL`:
+
+```sh
+fly sprites automations create -s "$SPRITE" dash --paused \
+  --cron '0 7 * * *' --timezone America/Los_Angeles \
+  --exec --after sleep_if_woken --timeout 10m -- \
+  sh -c "cd ~/haggle-bells/current && HAGGLE_DATA=\$HOME/haggle-bells/.data HAGGLE_URL=$ORIGIN npm run -s watch"
+fly sprites automations run -s "$SPRITE" dash
+fly sprites automations get -s "$SPRITE" dash
+fly sprites automations resume -s "$SPRITE" dash
+```
+
+The first run should print one line, such as “All quiet. I’ll start asking around Jan 27, 2027.” When a service is within 30 days, Dash starts one request and Holly looks for shops. Dash never starts the same service twice and waits if another request is open. The check cannot approve a call.
+
+Set `HAGGLE_ROADBOOK_URL` on the `http` service to refresh the receipts from a Roadbook service log first. If it cannot be reached, Dash uses the last copy and says so.

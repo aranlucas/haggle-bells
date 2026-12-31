@@ -11,6 +11,19 @@ import {
   searchBrief,
 } from "../../src/intake.ts";
 import {
+  carPlan,
+  count,
+  emptyGarage,
+  merge,
+  morning,
+  plainReading,
+  redact,
+  requestTurn,
+  shortDate,
+  today,
+  verify,
+} from "../../src/garage.ts";
+import {
   PRACTICE_CALLBACK,
   PracticeCaller,
   practiceResearch,
@@ -38,6 +51,7 @@ function rehearsal(onChange: (view: View) => void) {
     { work: Work; job: Haggle | undefined; notes: ViewPost[] }
   >();
   const status = { live: false, linked: true };
+  let garage = emptyGarage();
 
   function look(): View {
     const view = job ? viewOf(job, status) : emptyView(status);
@@ -45,11 +59,13 @@ function rehearsal(onChange: (view: View) => void) {
       ? postsFor(job.state).map((post) => ({ ...post, text: textOf(post) }))
       : [];
     const review = view.comparison;
+    const plan = carPlan(garage.receipts);
     return structuredClone({
       ...view,
       revision,
       offline: true,
       simulated: true,
+      garage: { ...garage, ...(plan ? { plan } : {}) },
       ...(work ? { work } : {}),
       requests: [
         ...(work ? [requestSummary(work, job?.state)] : []),
@@ -89,7 +105,43 @@ function rehearsal(onChange: (view: View) => void) {
   const act: Act = async (action, data) => {
     if ("base" in data && data.base !== revision)
       throw new Error("The desk changed. Check the current request.");
-    if (action === "switch") {
+    if (action === "receipts") {
+      const text = redact(data.input.text);
+      const read = verify(text, plainReading(text));
+      if (!read.length)
+        throw new Error(
+          "I couldn’t find a dated visit. Include the date, odometer and work lines.",
+        );
+      const { note: _old, ...rest } = garage;
+      garage = {
+        ...rest,
+        receipts: merge(rest.receipts, read),
+        readBy: "rules",
+      };
+    } else if (action === "forget") {
+      garage = data.id
+        ? {
+            ...garage,
+            receipts: garage.receipts.filter((r) => r.id !== data.id),
+          }
+        : emptyGarage();
+    } else if (action === "watch") {
+      const now = carPlan(garage.receipts)?.wakeOn ?? today();
+      const { plan, items, quiet } = morning(garage, now);
+      if (!items) garage.note = { date: now, text: quiet };
+      else {
+        await act("search", {
+          base: revision,
+          input: requestTurn(items, data.area || "Seattle"),
+        });
+        garage.started.push(plan.stop);
+        garage.note = {
+          date: now,
+          requestId: work!.id,
+          text: `The ${count(plan.stop)}-mile service is due by ${shortDate(plan.by!)}. Holly found ${work?.result?.shops.length ?? 0} practice shops. Nobody has been called. Check the plan and approve the calls you want.`,
+        };
+      }
+    } else if (action === "switch") {
       if (
         job?.state.plans.some((p) => p.state === "calling") ||
         job?.queued.length

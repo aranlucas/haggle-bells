@@ -3,12 +3,14 @@
 import { useEffect, useRef, useState } from "react";
 import { Board, Modes } from "./board.tsx";
 import { failure, type Act } from "./controls.tsx";
+import { emptyGarage } from "../../src/garage.ts";
 import { emptyView, type View } from "../../src/view.ts";
 
 function freshPractice(): View {
   return {
     ...emptyView({ live: false, linked: true }),
     simulated: true,
+    garage: emptyGarage(),
     revision: "",
   };
 }

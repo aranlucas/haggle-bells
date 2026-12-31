@@ -2,6 +2,7 @@ import { defineChannel, GET, POST } from "eve/channels";
 import { z } from "zod";
 import { ACTIONS } from "../lib/actions.ts";
 import { IntakeError } from "../../src/intake.ts";
+import { GarageError } from "../../src/garage.ts";
 import { NotAllowed } from "../../src/engine.ts";
 import { PlanError } from "../../src/plan.ts";
 import { workosLogin } from "../../src/workos.ts";
@@ -28,9 +29,14 @@ async function answer(run: () => Promise<Response>): Promise<Response> {
     return await run();
   } catch (error) {
     if (
-      [NotAllowed, PlanError, DeskError, SignInError, IntakeError].some(
-        (known) => error instanceof known,
-      )
+      [
+        NotAllowed,
+        PlanError,
+        DeskError,
+        SignInError,
+        IntakeError,
+        GarageError,
+      ].some((known) => error instanceof known)
     ) {
       return refuse(409, (error as Error).message);
     }
