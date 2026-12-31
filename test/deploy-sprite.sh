@@ -9,7 +9,9 @@ mkdir -p "$work/bin" "$root/.data" "$work/files/scripts"
 cp scripts/serve-demo.mjs "$work/files/scripts"
 ln -s "$(command -v curl)" "$work/bin/realcurl"
 cp sprite-start.sh "$work/files"
-echo '{}' >"$work/files/package-lock.json"
+for name in pnpm-lock.yaml pnpm-workspace.yaml oxlint.existing.json; do
+  echo '{}' >"$work/files/$name"
+done
 tar -czf "$work/code.tgz" -C "$work/files" .
 printf '#!/bin/sh\nexit 0\n' >"$root/sprite-start.sh"
 chmod 755 "$root/sprite-start.sh"
@@ -55,7 +57,7 @@ case "$*" in
   *) exit 3 ;;
 esac
 SH
-cat >"$work/bin/npm" <<'SH'
+cat >"$work/bin/pnpm" <<'SH'
 #!/usr/bin/env bash
 set -eu
 [[ -z ${HAGGLE_GATEWAY:-} && -z ${SPRITE_TOKEN:-} ]]
@@ -109,7 +111,7 @@ fi
 SH
 # Speed up health-check retries inside this fixture.
 printf '#!/bin/sh\nexit 0\n' >"$work/bin/sleep"
-chmod +x "$work"/bin/{curl,npm,sleep,sprite-env}
+chmod +x "$work"/bin/{curl,pnpm,sleep,sprite-env}
 deploy() {
   env -i HOME="$work" PATH="$work/bin:$PATH" HAGGLE_GATEWAY=unused SPRITE_TOKEN=unused \
     bash scripts/deploy-sprite.sh "$@" <"$work/code.tgz"

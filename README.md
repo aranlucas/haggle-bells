@@ -13,7 +13,7 @@
 **Live** on the same site requires an owner sign-in. Choose **Live → Sign in with WorkOS** and verify the configured owner email, or enter the one-time code from a paired browser or the Sprite command below. A code expires after five minutes and grants owner access for 14 days. Keep it private. Use **Sign out of Live** on shared devices.
 
 ```sh
-fly sprites exec -s haggle-bells -- sh -c 'cd ~/haggle-bells/current && HAGGLE_DATA="$HOME/haggle-bells/.data" npm run code'
+fly sprites exec -s haggle-bells -- sh -c 'cd ~/haggle-bells/current && HAGGLE_DATA="$HOME/haggle-bells/.data" node web/code.mjs'
 ```
 
 To enable WorkOS AuthKit on your own desk, register `${HAGGLE_URL}/eve/v1/board/workos/callback` as a [redirect URI](https://workos.com/docs/reference/authkit/redirect-uri). Set `WORKOS_CLIENT_ID`, `WORKOS_API_KEY` and `HAGGLE_OWNER_EMAIL` on the Live server only. The Sprite launcher can read these three settings from a mode-600 `$HAGGLE_DATA/workos.env` file. Restart the service after changes. Use HTTPS or localhost. Without these settings the code flow remains available.
@@ -29,13 +29,13 @@ Switching modes never copies a draft, shares quotes or approves a call. To watch
 Use Node 24 or newer and configure the model and search connector described below. From a fresh checkout, run the following commands.
 
 ```sh
-npm ci
-npm run practice
+pnpm install --frozen-lockfile
+pnpm run practice
 ```
 
-Open the local address printed in that terminal. Each launch starts a fresh loopback-only practice desk with real [Vercel Board](https://vercel.com/docs/board) tasks, web research and AI-simulated calls. For a separate scripted offline exercise, explicitly run `npm run practice -- --offline`. Other browsers on this machine can see that practice run. Ctrl+C closes the server and removes its temporary session.
+Open the local address printed in that terminal. Each launch starts a fresh loopback-only practice desk with real [Vercel Board](https://vercel.com/docs/board) tasks, web research and AI-simulated calls. For a separate scripted offline exercise, explicitly run `pnpm run practice --offline`. Other browsers on this machine can see that practice run. Ctrl+C closes the server and removes its temporary session.
 
-For the portable offline version, run `npm run build:preview` and open `dist-preview/index.html` directly in a browser. This one file includes its fonts, artwork and scripts. No server, Board service, network or phone client is needed. Its local notes disappear on refresh.
+For the portable offline version, run `pnpm run build:preview` and open `dist-preview/index.html` directly in a browser. This one file includes its fonts, artwork and scripts. No server, Board service, network or phone client is needed. Its local notes disappear on refresh.
 
 Choose **Try the Subaru example**, then **Check my request**. Answer “Seattle, installed, I’m not sure if I need rotors.” Open a shop, check the script, and run the practice calls. Compare the totals before picking a winner. Try the separately reviewed price match, then toggle **What if I need rotors?** to see how the decision changes. **New request** opens a blank workflow. Use **My requests** to resume another request with its last submitted details, calls and quotes. Unsubmitted descriptions stay in the current tab. **Reset** clears only the selected request.
 
@@ -50,7 +50,7 @@ Choose **Try the Subaru example**, then **Check my request**. Answer “Seattle,
 
 ## Practice with real shop research
 
-With the search connector or direct key configured as described below, run `npm run practice`. This starts a temporary local desk with real model questions, shop research, Vercel Board tasks, approvals, and price comparisons. Only the phone conversations are simulated, including all prices, availability and callbacks. These are not offers from the listed businesses. Job details go to the configured model and public search terms go to search. No phone credentials are passed to the launcher’s child processes.
+With the search connector or direct key configured as described below, run `pnpm run practice`. This starts a temporary local desk with real model questions, shop research, Vercel Board tasks, approvals, and price comparisons. Only the phone conversations are simulated, including all prices, availability and callbacks. These are not offers from the listed businesses. Job details go to the configured model and public search terms go to search. No phone credentials are passed to the launcher’s child processes.
 
 After you approve a simulated call, the model gets the requested work and optional items to invent a shop response, itemized prices and a negotiation limit. The desk calculates the total and saves the fictional terms for callbacks. A timeout or invalid response fails the simulation without creating a quote. The model has no dialing tools. The separate transcript summary setting still applies.
 
@@ -63,23 +63,23 @@ For local testing, configure the connector or key below in your environment, the
 ```sh
 export HAGGLE_DATA="$(mktemp -d)" HAGGLE_URL=http://localhost:3000
 export HAGGLE_RESEARCH=web HAGGLE_PRACTICE=no HAGGLE_GATEWAY="" PORT=3000
-npm run build
-npm start -- -H 127.0.0.1 -p "$PORT"
+pnpm run build
+pnpm start -H 127.0.0.1 -p "$PORT"
 ```
 
-Open `HAGGLE_URL`. A signed-in browser sees the current desk. Everyone else can try the whole demo immediately in a blank, tab-local practice session. To see private results in a fresh browser, expand **My quotes** and enter a one-time code. Generate it under **Connect another browser** on a signed-in desk, or run `npm run code` on the server with the same `HAGGLE_DATA`. It works once, expires in five minutes and gives that browser owner access for 14 days. A loopback address works only on the same computer. Keep credentials, Board files and calls private. Save the data directory path if you plan to reopen this desk.
+Open `HAGGLE_URL`. A signed-in browser sees the current desk. Everyone else can try the whole demo immediately in a blank, tab-local practice session. To see private results in a fresh browser, expand **My quotes** and enter a one-time code. Generate it under **Connect another browser** on a signed-in desk, or run `node web/code.mjs` on the server with the same `HAGGLE_DATA`. It works once, expires in five minutes and gives that browser owner access for 14 days. A loopback address works only on the same computer. Keep credentials, Board files and calls private. Save the data directory path if you plan to reopen this desk.
 
 **Web only** stops at a sourced shortlist. To use a shop you know, open **Edit request or name shops**. You can confirm a published business line manually if the site is unavailable. The app keeps practice, web-only and live jobs, remembered locations and Board records separate. Configuring the gateway selects live mode even when web research is enabled. `HAGGLE_PRACTICE=yes` always forces practice.
 
 ## Run on your own Fly.io Sprite
 
-Use a dedicated, private Sprite. Install Node 24+, copy the checkout, run `npm ci` and configure its service environment. Set up a **Sprites Custom API connector** for the OpenAI-compatible ZeroRouter API. Point `HAGGLE_MODEL_URL` at the connector’s base ending in `/v1`. The connector adds the upstream credential outside the Sprite. With no local key the same connector needs to accept `POST /v1/search`. To use a direct key, set `ZEROROUTER_ROOT` to your trusted HTTPS provider origin (without /v1) and `ZEROROUTER_API_KEY` to its key. Search will use that origin. Chat can still use the connector. Use the web-only settings above to verify research first.
+Use a dedicated, private Sprite. Install Node 24+, copy the checkout, run `pnpm install --frozen-lockfile` and configure its service environment. Set up a **Sprites Custom API connector** for the OpenAI-compatible ZeroRouter API. Point `HAGGLE_MODEL_URL` at the connector’s base ending in `/v1`. The connector adds the upstream credential outside the Sprite. With no local key the same connector needs to accept `POST /v1/search`. To use a direct key, set `ZEROROUTER_ROOT` to your trusted HTTPS provider origin (without /v1) and `ZEROROUTER_API_KEY` to its key. Search will use that origin. Chat can still use the connector. Use the web-only settings above to verify research first.
 
 **Optional Pinecone ranking.** In the [Fly dashboard](https://fly.io/dashboard), open Sprites → Connectors → Add connector → Pinecone. Configure a key with inference access there, authorize the private Sprite and test the connector’s API Usage example. Set `HAGGLE_PINECONE_RERANK_URL` in the desk service to the full gateway URL for [POST /rerank](https://docs.pinecone.io/reference/api/2026-04/inference/rerank). Keep the key in Fly. No vector index is needed.
 
 When at least two candidate pages remain, Holly sends the public service and area plus search titles and snippets to Pinecone. The request excludes the private draft, budget, call transcripts and page URLs. Pinecone’s order determines which pages get read first within the 12-page limit, with at most two per site. Each shop still has to pass the same page checks. To verify, run a web-only search and open **Checked the shortlist** on the Board. It reports whether Pinecone ranked the results or the original order was used after a failure. Leaving the setting unset disables ranking. Offline practice never calls Pinecone.
 
-Set `HAGGLE_URL` to the exact private HTTPS origin, `PORT=8080` and `HAGGLE_DATA` to an owner-only persistent directory. Run `npm run build` with the service environment, then use `./sprite-start.sh` as the service on port 8080. The launcher clears a leftover Eve process for this desk after an interrupted run. Use one process per desk. If setting `EVE_NEXT_PRODUCTION_PORT`, use the same value at build and runtime.
+Set `HAGGLE_URL` to the exact private HTTPS origin, `PORT=8080` and `HAGGLE_DATA` to an owner-only persistent directory. Run `pnpm run build` with the service environment, then use `./sprite-start.sh` as the service on port 8080. The launcher clears a leftover Eve process for this desk after an interrupted run. Use one process per desk. If setting `EVE_NEXT_PRODUCTION_PORT`, use the same value at build and runtime.
 
 Every merge to `main` [releases Practice and Live together](docs/deploy.md) on the same Sprite. A signed push starts a clean build and test run. The Sprite checks both services and rolls back if either fails. Live keeps its sign-in settings, connectors and data.
 
@@ -108,9 +108,9 @@ Use **Sign in to DIGITS** on a live desk. The registered redirect is `${HAGGLE_U
 ## Verification and source
 
 ```sh
-npm run check
-npm run build
-npm run build:preview
+pnpm run check
+pnpm run build
+pnpm run build:preview
 ```
 
 The tests exercise ordinary language, incomplete and conflicting prices, untrusted pages, the built [Eve](https://eve.dev) agent, actual local Board tasks, the search route, a stand-in DIGITS gateway and the bundled offline walkthrough. No test needs a real phone line.
@@ -122,8 +122,8 @@ The tests exercise ordinary language, incomplete and conflicting prices, untrust
 
 Three earlier projects by the owner helped here. Dash's schedule and mileage estimate follow the owner's Forester Roadbook project. The separate DIGITS call agent handles real calls via `src/digits.ts`. The Eve setup and test doubles follow the owner's digits-agent project.
 
-## Code checks
+## Local code checks
 
-Run `npm run lint` for repository-wide correctness checks. Husky checks staged
+Run `pnpm run lint` for repository-wide correctness checks. Husky checks staged
 source files and applies the complete Oxforge preset to new files. Use
-`npm run lint:strict` to see outstanding findings across existing files.
+`pnpm run lint:strict` to see outstanding findings across existing files.

@@ -65,7 +65,7 @@ const env = {
 let child;
 let stopping = false;
 // A terminal interrupt reaches the process group and may also be forwarded
-// by npm. A second signal must not interrupt removal of the temporary build.
+// by pnpm. A second signal must not interrupt removal of the temporary build.
 for (const signal of ["SIGINT", "SIGTERM"])
   process.on(signal, () => {
     if (stopping) return;
@@ -112,7 +112,8 @@ try {
     "public",
     "mcp",
     "package.json",
-    "package-lock.json",
+    "pnpm-lock.yaml",
+    "pnpm-workspace.yaml",
     "tsconfig.json",
     "next.config.ts",
   ]) {
@@ -124,7 +125,7 @@ try {
     join(cwd, "node_modules"),
     "junction",
   );
-  if (!stopping) await run("npm", ["run", "build", "--", "--webpack"]);
+  if (!stopping) await run("pnpm", ["run", "build", "--webpack"]);
   if (!stopping) {
     const ended = run(process.execPath, [
       "node_modules/next/dist/bin/next",

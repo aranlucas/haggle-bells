@@ -10,7 +10,7 @@
     "start": "next start",
     "typecheck": "tsc --noEmit",
     "test": "node --test 'test/*.test.ts'",
-    "check": "npm run typecheck && npm test",
+    "check": "pnpm run lint && pnpm run typecheck && pnpm test",
     "build:preview": "node web/build.mjs",
     "build:demo": "node web/build.mjs dist-demo --with-login",
     "practice": "node web/practice.mjs",
@@ -59,5 +59,6 @@
   },
   "engines": {
     "node": ">=24"
-  }
+  },
+  "packageManager": "pnpm@12.30.1"
 }
