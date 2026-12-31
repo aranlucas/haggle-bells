@@ -34,6 +34,12 @@ if [[ -f "$HOME/haggle-bells/.deployed-commit" && $(<"$HOME/haggle-bells/.deploy
   exit 0
 fi
 release=$(git --git-dir=main.git show "${sha}:scripts/deploy-sprite.sh")
+# This listener lives outside releases. Install it before migrating the
+# checkout, so it can still deploy an older main or a rollback.
+inputs=(package-lock.json)
+if git --git-dir=main.git cat-file -e "${sha}:pnpm-lock.yaml" 2>/dev/null; then
+  inputs=(pnpm-lock.yaml pnpm-workspace.yaml oxlint.existing.json)
+fi
 git --git-dir=main.git archive --format=tar.gz "$sha" agent app mcp public scripts src test web \
-  next.config.ts tsconfig.json package.json package-lock.json sprite-start.sh |
+  next.config.ts tsconfig.json package.json "${inputs[@]}" sprite-start.sh |
   timeout --kill-after=30s 9m bash -c "$release" haggle-deploy "$sha" pull

@@ -121,3 +121,9 @@ The tests exercise ordinary language, incomplete and conflicting prices, untrust
 - The Next.js app and offline rehearsal share `app/_components`, `src/workshop.ts` and `src/practice.ts`.
 
 Three earlier projects by the owner helped here. Dash's schedule and mileage estimate follow the owner's Forester Roadbook project. The separate DIGITS call agent handles real calls via `src/digits.ts`. The Eve setup and test doubles follow the owner's digits-agent project.
+
+## Code checks
+
+Run `npm run lint` for repository-wide correctness checks. Husky checks staged
+source files and applies the complete Oxforge preset to new files. Use
+`npm run lint:strict` to see outstanding findings across existing files.

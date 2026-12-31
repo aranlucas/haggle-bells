@@ -153,7 +153,7 @@ export function Do({
 }
 
 export function Source({ shop }: { shop: View["phones"][string] }) {
-  return shop.url && /^https:\/\//.test(shop.url) ? (
+  return shop.url && shop.url.startsWith("https://") ? (
     <a href={shop.url} target="_blank" rel="noreferrer noopener">
       {new URL(shop.url).hostname.replace(/^www\./, "")}{" "}
       <Icon name="external" />
