@@ -2145,3 +2145,247 @@ button.pick {
     outline: 2px solid Highlight;
   }
 }
+
+/* Beat the Elf call challenge */
+.beat-intro .lead {
+  font-size: 1.28rem;
+  font-weight: 730;
+  margin: 0.4rem 0 1.2rem;
+  max-width: 48rem;
+}
+.beat-rules {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.9rem 1.3rem;
+  padding: 0;
+  list-style: none;
+  margin: 0 0 1rem;
+  counter-reset: beat;
+}
+.beat-rules li {
+  position: relative;
+  padding: 0.85rem 1rem 0.85rem 3rem;
+  border-radius: 0.75rem;
+  background: #fff8e3;
+  border: 1.5px dashed #b49a66;
+  counter-increment: beat;
+}
+.beat-rules li::before {
+  content: counter(beat);
+  position: absolute;
+  left: 0.8rem;
+  top: 0.78rem;
+  display: grid;
+  place-items: center;
+  width: 1.7rem;
+  height: 1.7rem;
+  border-radius: 50%;
+  background: var(--fir);
+  color: var(--cream);
+  font-family: var(--serif);
+  font-weight: 900;
+}
+.beat-rules b {
+  display: block;
+  font-weight: 950;
+}
+.beat-answer {
+  gap: 0.5em;
+}
+.beat-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 1rem;
+  flex-wrap: wrap;
+  margin-bottom: 1rem;
+}
+.beat-head h2 {
+  font-size: clamp(2rem, 3.2vw, 2.7rem);
+}
+.beat-head p {
+  margin-top: 0.35rem;
+  font-size: 1.08rem;
+  max-width: 44rem;
+}
+.beat-head .patch {
+  margin-top: 0.4rem;
+}
+.beat-facts {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 0.55rem;
+  margin: 0 0 1.15rem;
+}
+.beat-facts > div {
+  padding: 0.5rem 0.65rem;
+  border-radius: 0.65rem;
+  background: #fff8e3;
+  border: 1.5px solid #d9c59a;
+}
+.beat-facts dt {
+  font-size: 0.78rem;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--quiet);
+  font-weight: 800;
+}
+.beat-facts dd {
+  margin: 0.1rem 0 0;
+  font-family: var(--serif);
+  font-size: 1.25rem;
+  font-weight: 900;
+}
+.beat-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 0.85fr);
+  gap: 1.4rem;
+  align-items: start;
+}
+.beat-call {
+  display: flex;
+  flex-direction: column;
+  gap: 0.7rem;
+  max-height: min(52vh, 470px);
+  overflow-y: auto;
+  padding: 0.9rem;
+  border-radius: 0.9rem;
+  background: #e8f0df80;
+  border: 1.5px solid #b9c9ae;
+}
+.beat-line {
+  display: flex;
+  flex-direction: column;
+  gap: 0.18rem;
+  max-width: 92%;
+}
+.beat-line b {
+  font-size: 0.83rem;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  color: var(--quiet);
+}
+.beat-line p {
+  padding: 0.55rem 0.75rem;
+  border-radius: 0.85rem;
+  background: #fffdf6;
+  border: 1.5px solid #c9bc9f;
+  font-weight: 700;
+}
+.beat-line.you {
+  align-self: flex-end;
+  align-items: flex-end;
+}
+.beat-line.you p {
+  background: #dcefd5;
+  border-color: #8aac80;
+}
+.beat-side {
+  display: flex;
+  flex-direction: column;
+  gap: 0.8rem;
+}
+.beat-reply {
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+}
+.beat-reply label {
+  font-size: 1.05rem;
+  font-weight: 920;
+}
+.beat-reply label span {
+  color: var(--quiet);
+  font-weight: 760;
+}
+.beat-reply .trouble {
+  margin-block: 0;
+}
+.beat-reply .primary {
+  align-self: flex-start;
+}
+.beat-voice {
+  justify-content: flex-start;
+  gap: 0.35rem 1rem;
+}
+.beat-reply small {
+  color: var(--quiet);
+}
+.beat-hints {
+  padding: 0.55rem 0.7rem;
+  border-radius: 0.65rem;
+  background: #fff8e3;
+  border: 1.5px dashed #c5ae7c;
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+.beat-hints .row {
+  justify-content: flex-start;
+  gap: 0.2rem 1rem;
+}
+.beat-result {
+  padding: 0.9rem 1rem;
+  border-radius: 0.85rem;
+  background: #fff3cf;
+  border: 2px solid #b37710;
+}
+.beat-result.win {
+  background: #e1f1d6;
+  border-color: #387751;
+}
+.beat-result h3 {
+  font-family: var(--serif);
+  font-size: 1.55rem;
+  font-weight: 900;
+  margin-bottom: 0.25rem;
+}
+.beat-result > p {
+  margin-bottom: 0.7rem;
+}
+.beat-score {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.45rem 0.85rem;
+  margin: 0;
+}
+.beat-score > div {
+  padding-top: 0.4rem;
+  border-top: 1px dashed #b9a77b;
+}
+.beat-score dt {
+  font-size: 0.78rem;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  color: var(--quiet);
+  font-weight: 850;
+}
+.beat-score dd {
+  margin: 0.08rem 0 0;
+  font-weight: 880;
+}
+@media (max-width: 860px) {
+  .beat-grid {
+    grid-template-columns: 1fr;
+  }
+  .beat-call {
+    max-height: none;
+  }
+  .beat-facts {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+@media (max-width: 680px) {
+  .beat-rules {
+    grid-template-columns: 1fr;
+  }
+  .beat-facts {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .beat-reply .primary {
+    width: 100%;
+  }
+  .beat-line {
+    max-width: 100%;
+  }
+}

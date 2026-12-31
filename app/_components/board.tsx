@@ -46,19 +46,24 @@ export function Hero({
 // action handlers travel between the live desk and the rehearsal.
 export function Modes({
   practice,
+  challenge = false,
   liveHref = "/",
   practiceHref,
+  challengeHref,
   signIn,
   busy,
   webOnly,
 }: {
   practice: boolean;
+  challenge?: boolean;
   liveHref?: string;
   practiceHref?: string;
+  challengeHref?: string;
   signIn?: () => void;
   busy?: boolean;
   webOnly?: boolean;
 }) {
+  const liveCurrent = !practice && !challenge;
   return (
     <div className="modes" role="group" aria-label="Desk mode">
       {practice ? (
@@ -80,7 +85,20 @@ export function Modes({
           Practice
         </a>
       )}
-      {!practice ? (
+      {challenge ? (
+        <span className="patch" aria-current="true">
+          Challenge
+        </span>
+      ) : challengeHref ? (
+        <a
+          href={challengeHref}
+          aria-label="Beat the Elf · voice challenge"
+          referrerPolicy="no-referrer"
+        >
+          Challenge
+        </a>
+      ) : null}
+      {liveCurrent ? (
         <span className="patch live" aria-current="true">
           {webOnly ? "Web only" : "Live"}
         </span>
@@ -211,6 +229,7 @@ function Crew({ view, act }: Props) {
 
 /** The agent and the disconnected rehearsal select exactly the same owner-facing controls. */
 export function Board({
+  voice = false,
   view,
   act,
   children,
@@ -218,6 +237,7 @@ export function Board({
   access,
   mode,
 }: Props & {
+  voice?: boolean;
   children?: ReactNode;
   trouble?: string;
   access?: ReactNode;
@@ -397,6 +417,7 @@ export function Board({
           {step === 0 && access}
           {step === 0 ? (
             <Request
+              voice={voice}
               key={formKey}
               view={view}
               text={text}

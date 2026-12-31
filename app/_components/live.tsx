@@ -177,11 +177,13 @@ async function ask<T>(path: string, data?: unknown): Promise<T> {
 
 /** Refreshes never submit a plan. Ignore late reads and older responses after a newer action. */
 export function Live({
+  voice = false,
   singleSite = false,
   workos = false,
   authFailed = false,
 }: {
   singleSite?: boolean;
+  voice?: boolean;
   workos?: boolean;
   authFailed?: boolean;
 }) {
@@ -291,6 +293,9 @@ export function Live({
                   ? "/"
                   : process.env.NEXT_PUBLIC_HAGGLE_PRACTICE_ORIGIN || "/"
               }
+              {...(singleSite
+                ? { challengeHref: "/?mode=challenge" }
+                : {})}
             />
           </div>
           <section className="sheet">
@@ -357,6 +362,7 @@ export function Live({
     );
   return (
     <Board
+      voice={voice}
       view={view}
       act={act}
       trouble={trouble}
@@ -370,6 +376,9 @@ export function Live({
                 : process.env.NEXT_PUBLIC_HAGGLE_PRACTICE_ORIGIN ||
                   "/?mode=practice"
             }
+            {...(singleSite
+              ? { challengeHref: "/?mode=challenge" }
+              : {})}
             busy={!!busy || acting > 0}
             webOnly={!view.live}
           />

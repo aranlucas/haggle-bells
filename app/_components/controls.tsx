@@ -47,6 +47,9 @@ export function approval({
 }
 
 const paths = {
+  mic: "M9 5a3 3 0 0 1 6 0v6a3 3 0 0 1-6 0ZM5 10v1a7 7 0 0 0 14 0v-1M12 18v4M9 22h6",
+  sound:
+    "M11 5 6 9H3v6h3l5 4V5Zm5 3a5 5 0 0 1 0 8m2.5-10.5a9 9 0 0 1 0 13",
   lock: "M7 10V7a5 5 0 0 1 10 0v3M6 10h12a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-7a2 2 0 0 1 2-2ZM12 14v3",
   plus: "M12 5v14M5 12h14",
   next: "M4 12h16m-7-7 7 7-7 7",

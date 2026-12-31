@@ -249,7 +249,14 @@ test("hosted Practice isolates tabs, researches an oil change and uses only simu
     doc.querySelector(".modes [aria-current]")?.textContent,
     "Practice",
   );
-  assert.equal(doc.querySelector(".modes a")?.getAttribute("href"), "/live");
+  assert.equal(
+    doc.querySelector('.modes a[href="/live"]')?.getAttribute("href"),
+    "/live",
+  );
+  assert.equal(
+    doc.querySelector<HTMLAnchorElement>(".modes a")?.getAttribute("href"),
+    "/?mode=challenge",
+  );
   assert.equal(doc.querySelector("#my-quotes"), null);
   const submit = async (selector: string) => {
     await t.waitFor(() => assert.ok(doc.querySelector(selector)));

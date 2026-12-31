@@ -13,7 +13,15 @@ function freshPractice(): View {
   };
 }
 
-export function HostedPractice({ liveHref = "/live" }: { liveHref?: string }) {
+export function HostedPractice({
+  liveHref = "/live",
+  challengeHref = "/?mode=challenge",
+  voice = false,
+}: {
+  liveHref?: string;
+  challengeHref?: string;
+  voice?: boolean;
+}) {
   const token = useRef<string | undefined>(undefined);
   const generation = useRef(0);
   const pending = useRef(0);
@@ -80,10 +88,13 @@ export function HostedPractice({ liveHref = "/live" }: { liveHref?: string }) {
   };
   return (
     <Board
+      voice={voice}
       view={view}
       act={act}
       trouble={error}
-      mode={<Modes practice liveHref={liveHref} />}
+      mode={
+        <Modes practice liveHref={liveHref} challengeHref={challengeHref} />
+      }
     />
   );
 }

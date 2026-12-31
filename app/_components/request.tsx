@@ -1,3 +1,4 @@
+import { Dictation } from "./dictation.tsx";
 import { useRef, useState, type FormEvent } from "react";
 import {
   coordinate,
@@ -15,17 +16,21 @@ import { Elf, failure, Icon, type Props } from "./controls.tsx";
 import type { Question } from "../../src/questions.ts";
 
 export function Request({
+  voice = false,
   view,
   act,
   text,
   setText,
   autoFocus,
 }: Props & {
+  voice?: boolean;
   autoFocus: boolean;
   text: string;
   setText: (value: string) => void;
 }) {
-  const [busy, setBusy] = useState(false);
+  const [dictating, setDictating] = useState(false);
+  const [submitting, setBusy] = useState(false);
+  const busy = dictating || submitting;
   const [error, setError] = useState("");
   const field = useRef<HTMLTextAreaElement>(null);
   return (
@@ -78,6 +83,24 @@ export function Request({
         }}
         aria-describedby="safety"
       />
+      {voice && !view.offline && (
+        <Dictation
+          disabled={submitting}
+          lock={setDictating}
+          fail={setError}
+          append={(words) => {
+            const next = [text.trim(), words].filter(Boolean).join(" ");
+            if (next.length > 700) {
+              setError(
+                "That would exceed 700 characters. Try a shorter recording.",
+              );
+              return;
+            }
+            setText(next);
+            requestAnimationFrame(() => field.current?.focus());
+          }}
+        />
+      )}
       {error && (
         <p className="trouble" role="alert">
           {error}
@@ -97,7 +120,8 @@ export function Request({
           <Icon name="star" /> Try the Subaru example
         </button>
         <button className="primary" disabled={busy} aria-live="polite">
-          {busy ? "Pip is checking…" : "Check my request"} <Icon name="next" />
+          {submitting ? "Pip is checking…" : "Check my request"}{" "}
+          <Icon name="next" />
         </button>
       </div>
       <p className="assurance" id="safety">
