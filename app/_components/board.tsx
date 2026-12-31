@@ -6,6 +6,7 @@ import type { View } from "../../src/view.ts";
 import { FirstCalls, InProgress, Researching } from "./calls.tsx";
 import { Compare } from "./compare.tsx";
 import { Do, Elf, failure, Icon, type Props } from "./controls.tsx";
+import { Dash, DashNote, Garage } from "./garage.tsx";
 import { Pinboard } from "./pinboard.tsx";
 import { Details, Request } from "./request.tsx";
 import { sweater } from "./sweater.ts";
@@ -15,6 +16,7 @@ const CREW = [
   ["Pip", "Checks the job and separates extras."],
   ["Holly", "Checks shop pages, service and local lines."],
   ["Tinsel", "Each shop gets its own caller."],
+  ["Dash", "Reads car receipts and wakes the crew on time."],
   ["Clove", "Checks the math and the shop’s words."],
 ] as const;
 
@@ -46,19 +48,24 @@ export function Hero({
 // action handlers travel between the live desk and the rehearsal.
 export function Modes({
   practice,
+  challenge = false,
   liveHref = "/",
   practiceHref,
+  challengeHref,
   signIn,
   busy,
   webOnly,
 }: {
   practice: boolean;
+  challenge?: boolean;
   liveHref?: string;
   practiceHref?: string;
+  challengeHref?: string;
   signIn?: () => void;
   busy?: boolean;
   webOnly?: boolean;
 }) {
+  const liveCurrent = !practice && !challenge;
   return (
     <div className="modes" role="group" aria-label="Desk mode">
       {practice ? (
@@ -80,7 +87,20 @@ export function Modes({
           Practice
         </a>
       )}
-      {!practice ? (
+      {challenge ? (
+        <span className="patch" aria-current="true">
+          Challenge
+        </span>
+      ) : challengeHref ? (
+        <a
+          href={challengeHref}
+          aria-label="Beat the Elf · voice challenge"
+          referrerPolicy="no-referrer"
+        >
+          Challenge
+        </a>
+      ) : null}
+      {liveCurrent ? (
         <span className="patch live" aria-current="true">
           {webOnly ? "Web only" : "Live"}
         </span>
@@ -159,7 +179,7 @@ function Crew({ view, act }: Props) {
           <ul>
             {CREW.map(([name, task]) => (
               <li key={name}>
-                <Elf name={name} />
+                {name === "Dash" ? <Dash /> : <Elf name={name} />}
                 <span>
                   <b>{name}</b> · {task}
                 </span>
@@ -211,6 +231,7 @@ function Crew({ view, act }: Props) {
 
 /** The agent and the disconnected rehearsal select exactly the same owner-facing controls. */
 export function Board({
+  voice = false,
   view,
   act,
   children,
@@ -218,6 +239,7 @@ export function Board({
   access,
   mode,
 }: Props & {
+  voice?: boolean;
   children?: ReactNode;
   trouble?: string;
   access?: ReactNode;
@@ -281,6 +303,19 @@ export function Board({
     calling?.id,
     view.choice,
   ].join("-");
+  const garage = (
+    <Garage
+      view={view}
+      act={async (...args) => {
+        setChecking(true);
+        try {
+          await act(...args);
+        } finally {
+          setChecking(false);
+        }
+      }}
+    />
+  );
   const panel = useRef<HTMLElement>(null);
   const last = useRef(stage);
   useEffect(() => {
@@ -387,6 +422,8 @@ export function Board({
             )}
           </p>
         )}
+        {step < 3 && !calling && <DashNote view={view} />}
+        {step === 0 && !!view.garage?.receipts.length && garage}
         <section
           key={currentId}
           className="sheet"
@@ -397,6 +434,7 @@ export function Board({
           {step === 0 && access}
           {step === 0 ? (
             <Request
+              voice={voice}
               key={formKey}
               view={view}
               text={text}
@@ -423,6 +461,7 @@ export function Board({
             <Compare key={view.jobId} view={view} act={act} />
           )}
         </section>
+        {step === 0 && !view.garage?.receipts.length && garage}
         <details
           className="breakroom"
           open={boardOpen}

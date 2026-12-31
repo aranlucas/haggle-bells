@@ -3,17 +3,27 @@
 import { useEffect, useRef, useState } from "react";
 import { Board, Modes } from "./board.tsx";
 import { failure, type Act } from "./controls.tsx";
+import { emptyGarage } from "../../src/garage.ts";
 import { emptyView, type View } from "../../src/view.ts";
 
 function freshPractice(): View {
   return {
     ...emptyView({ live: false, linked: true }),
     simulated: true,
+    garage: emptyGarage(),
     revision: "",
   };
 }
 
-export function HostedPractice({ liveHref = "/live" }: { liveHref?: string }) {
+export function HostedPractice({
+  liveHref = "/live",
+  challengeHref = "/?mode=challenge",
+  voice = false,
+}: {
+  liveHref?: string;
+  challengeHref?: string;
+  voice?: boolean;
+}) {
   const token = useRef<string | undefined>(undefined);
   const generation = useRef(0);
   const pending = useRef(0);
@@ -80,10 +90,13 @@ export function HostedPractice({ liveHref = "/live" }: { liveHref?: string }) {
   };
   return (
     <Board
+      voice={voice}
       view={view}
       act={act}
       trouble={error}
-      mode={<Modes practice liveHref={liveHref} />}
+      mode={
+        <Modes practice liveHref={liveHref} challengeHref={challengeHref} />
+      }
     />
   );
 }

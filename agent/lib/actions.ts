@@ -57,6 +57,30 @@ export const ACTIONS: Record<
     const { base, input } = answerTurn.parse(body);
     return at.request(base, input, true);
   },
+  receipts: (at, body) => {
+    const { base, input } = revision
+      .extend({
+        input: z.strictObject({ text: z.string().trim().min(10).max(8000) }),
+      })
+      .parse(body);
+    return at.readReceipts(base, input.text);
+  },
+  forget: (at, body) => {
+    const { base, id } = revision
+      .extend({ id: z.string().max(40).optional() })
+      .parse(body);
+    return at.forgetReceipts(base, id);
+  },
+  roadbook: async (at, body) => at.importRoadbook(revision.parse(body).base),
+  watch: (at, body) => {
+    const { base, jump, area } = revision
+      .extend({
+        jump: z.boolean().optional(),
+        area: z.string().trim().max(60).optional(),
+      })
+      .parse(body);
+    return at.watch(base, jump, area);
+  },
   switch: (at, body) => {
     const { base, id } = revision.extend({ id: z.string() }).parse(body);
     return at.switchRequest(base, id);

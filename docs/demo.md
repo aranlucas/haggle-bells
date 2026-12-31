@@ -4,6 +4,17 @@
 
 Haggle Bells is a personal quote shopper for [Fly.io Hack-mas](https://fly.io/hackmas/). The Live desk runs on a Fly.io Sprite. Holly searches through ZeroRouter, uses a Pinecone connector to rank candidate pages and checks the shop websites. Vercel Board carries the request, sources and caller reports between agents. You choose who can be called and whether to book anything yourself.
 
+## The car that asks for its own quotes
+
+This one takes about a minute in **Practice** and needs no typing beyond a town.
+
+1. **Hand over the glovebox.** Under **Let Dash watch the car**, choose **Open the sample glovebox**, then **Read receipts**. It holds three visits, one of them pushing a $689 60,000-mile package.
+2. **Read the plan.** Dash estimates about 10,100 miles a year and names the date the car reaches 60,000. Brake fluid and spark plugs are stamped **Price it**. Two filters in the package were replaced this spring, so they are stamped **Skip it**, with the receipt line that proves it.
+3. **Skip ahead.** Enter “Seattle” and choose **Skip to** the date Dash wakes up. The desk runs the same check the daily automation runs. Holly finds shops and three calls are waiting. Nobody has been called.
+4. **Approve.** Choose **Run 3 practice calls** and compare the full prices. They are fictional.
+
+On a Live desk nobody presses that button. A Sprite automation wakes the machine each morning, Dash checks the calendar and the Sprite goes back to sleep.
+
 ## Try it without calling a shop
 
 [Open the public practice desk](https://haggle-bells-dtpg.sprites.app/) and stay in **Practice** for the full walkthrough. Pip sends a short job description to a model for questions. Use fictional details. Each tab uses a temporary server desk. Real shop research and AI-simulated quotes vary by run. The desk expires after 30 minutes of inactivity. **Live** requires WorkOS owner sign-in or a one-time owner code on the same site. You can complete the demo without signing in.

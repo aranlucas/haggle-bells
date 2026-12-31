@@ -574,6 +574,8 @@ export function coordinate(
         draft.work = workIn(items.main, draft.area, preferred);
         draft.terms =
           services.find(([pattern]) => pattern.test(draft.work))?.[1] ?? "";
+        // A mixed job can name its own trade. A single match on one part would narrow it.
+        if (edit?.terms) draft.terms = edit.terms;
         if (draft.terms === "oil change") draft.kind = "oil";
       } else if (draft.kind === "oil") {
         const questions = oilQuestions(draft);

@@ -1,3 +1,4 @@
+import { sampleReceipts } from "../src/garage.ts";
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
 import { mkdtemp, readFile, rm, symlink } from "node:fs/promises";
@@ -76,7 +77,10 @@ test("hosted Practice recovers from expiry without losing tab drafts or replayin
   picker.selectedIndex = 1;
   picker.dispatchEvent(new window.Event("change", { bubbles: true }));
   await t.waitFor(() =>
-    assert.equal(doc.querySelector<HTMLTextAreaElement>("#need")!.value, SAMPLE),
+    assert.equal(
+      doc.querySelector<HTMLTextAreaElement>("#need")!.value,
+      SAMPLE,
+    ),
   );
   await click(".start button.primary");
   await t.waitFor(() => assert.ok(doc.querySelector("button.reset")));
@@ -249,7 +253,14 @@ test("hosted Practice isolates tabs, researches an oil change and uses only simu
     doc.querySelector(".modes [aria-current]")?.textContent,
     "Practice",
   );
-  assert.equal(doc.querySelector(".modes a")?.getAttribute("href"), "/live");
+  assert.equal(
+    doc.querySelector('.modes a[href="/live"]')?.getAttribute("href"),
+    "/live",
+  );
+  assert.equal(
+    doc.querySelector<HTMLAnchorElement>(".modes a")?.getAttribute("href"),
+    "/?mode=challenge",
+  );
   assert.equal(doc.querySelector("#my-quotes"), null);
   const submit = async (selector: string) => {
     await t.waitFor(() => assert.ok(doc.querySelector(selector)));
@@ -355,6 +366,30 @@ test("hosted Practice isolates tabs, researches an oil change and uses only simu
   });
   assert.equal(failed.status, 409);
   assert.match((await failed.json()).error, /retry/i);
+  // Receipts still read when the model is down, and the page says rules did it.
+  assert.equal(
+    (await post({ action: "watch", data: { jump: true } })).status,
+    410,
+  );
+  const garage = await (
+    await post({
+      action: "receipts",
+      data: { input: { text: sampleReceipts() } },
+    })
+  ).json();
+  assert.notEqual(garage.token, session);
+  assert.equal(garage.view.garage.readBy, "rules");
+  assert.equal(garage.view.garage.plan.stop, 60000);
+  const woke = await (
+    await post({
+      token: garage.token,
+      action: "watch",
+      data: { base: garage.view.revision, jump: true, area: "Seattle" },
+    })
+  ).json();
+  assert.match(woke.view.garage.note.text, /couldn’t start the request/);
+  assert.deepEqual(woke.view.garage.note.requestId, undefined);
+  assert.equal(woke.view.plans.length, 0);
 });
 
 // Exercise the actual file judges receive, including its bundled assets and approval controls.

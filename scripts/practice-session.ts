@@ -8,6 +8,7 @@ import { ACTIONS } from "../agent/lib/actions.ts";
 import { Desk, DeskError } from "../agent/lib/desk.ts";
 import { IntakeError } from "../src/intake.ts";
 import { NotAllowed } from "../src/engine.ts";
+import { GarageError } from "../src/garage.ts";
 import type { View } from "../src/view.ts";
 
 type Session = { desk: Desk; dir: string; touched: number };
@@ -16,6 +17,9 @@ const message = z.strictObject({
   action: z.enum([
     "request",
     "search",
+    "receipts",
+    "forget",
+    "watch",
     "switch",
     "edit",
     "reset",
@@ -90,11 +94,13 @@ export function practiceHandler() {
     const { action, data } = parsed;
     let token = parsed.token;
     let session = token ? sessions.get(token) : undefined;
-    if (!session && (token || action !== "request"))
+    if (!session && (token || !["request", "receipts"].includes(action)))
       return fail(410, "Practice expired. Reload to start again.");
     const costly = [
       "request",
       "search",
+      "receipts",
+      "watch",
       "collect",
       "approve",
       "post",
@@ -157,6 +163,7 @@ export function practiceHandler() {
       if (
         e instanceof DeskError ||
         e instanceof IntakeError ||
+        e instanceof GarageError ||
         e instanceof NotAllowed
       )
         return fail(409, e.message);

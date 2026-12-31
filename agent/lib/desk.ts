@@ -24,6 +24,7 @@ import {
 import { numbersIn, type Shop } from "../../src/shops.ts";
 import { directOrigin } from "../../mcp/search.ts";
 import {
+  IntakeError,
   missing,
   publicTerms,
   safeArea,
@@ -42,6 +43,23 @@ import {
   searchWeb,
 } from "./external.ts";
 import { shopResponses } from "./simulation.ts";
+import { readRoadbook, readWith } from "./dash.ts";
+import {
+  carPlan,
+  count,
+  emptyGarage,
+  GarageError,
+  merge,
+  morning,
+  plainReading,
+  redact,
+  requestTurn,
+  shortDate,
+  today,
+  verify,
+  type Garage,
+  type GarageNote,
+} from "../../src/garage.ts";
 import { rankPages } from "./pinecone.ts";
 
 const web = { search: searchWeb, read: readPage, rank: rankPages };
@@ -79,6 +97,8 @@ export class Desk {
   private history: Saved[] = [];
   private readonly place: PrivateFile<{ near: string }>;
   private area = "";
+  private readonly notebook: PrivateFile<Garage>;
+  private garage = emptyGarage();
   private work: Work | undefined;
   private version: string = randomUUID();
   private changing = false;
@@ -125,6 +145,9 @@ export class Desk {
     this.place = new PrivateFile(
       path.join(this.data, mode ? mode + "-area.json" : "area.json"),
     );
+    this.notebook = new PrivateFile(
+      path.join(this.data, mode ? mode + "-garage.json" : "garage.json"),
+    );
     this.keys = new PrivateFile<{ key: string }>(
       path.join(this.data, "owner.json"),
     );
@@ -165,6 +188,7 @@ export class Desk {
       (await desk.place.read())?.near ??
       (desk.offline ? "" : (process.env["HAGGLE_AREA"] ?? ""));
     desk.area = safeArea(named) ? named : "";
+    desk.garage = (await desk.notebook.read()) ?? emptyGarage();
     const { history = [], ...saved } = (await desk.board.read()) ?? {};
     desk.history = history;
     desk.work = saved?.work;
@@ -297,6 +321,7 @@ export class Desk {
     return {
       ...view,
       area: this.area,
+      garage: this.car(),
       offline: this.offline,
       simulated: this.simulated,
       radio,
@@ -376,7 +401,162 @@ export class Desk {
     return this.view();
   }
 
-  request(base: string, input: Turn, find: boolean) {
+  private get roadbook() {
+    return this.simulated ? "" : (process.env["HAGGLE_ROADBOOK_URL"] ?? "");
+  }
+
+  private car() {
+    const plan = carPlan(this.garage.receipts);
+    return {
+      ...this.garage,
+      ...(plan ? { plan } : {}),
+      ...(this.roadbook ? { roadbook: true } : {}),
+    };
+  }
+
+  /** Dash reads the receipts. A model may find the lines, and the text itself has to prove them. */
+  readReceipts(base: string, raw: string) {
+    return this.change(base, async () => {
+      const text = redact(raw);
+      let readBy: Garage["readBy"] = "rules";
+      let result = verify(text, plainReading(text));
+      if (!this.offline) {
+        try {
+          const read = verify(text, await readWith(model)(text));
+          if (read.length) {
+            result = read;
+            readBy = "agent";
+          }
+        } catch {
+          // The plain reading above still stands, and the page says which one it was.
+        }
+      }
+      if (!result.length)
+        throw new GarageError(
+          "I couldn’t find a dated visit. Include the date, odometer and work lines.",
+        );
+      const { note: _old, ...garage } = this.garage;
+      await this.keep({
+        ...garage,
+        receipts: merge(garage.receipts, result),
+        readBy,
+      });
+    });
+  }
+
+  forgetReceipts(base: string, id?: string) {
+    return this.change(base, () =>
+      this.keep(
+        id
+          ? {
+              ...this.garage,
+              receipts: this.garage.receipts.filter((r) => r.id !== id),
+            }
+          : emptyGarage(),
+      ),
+    );
+  }
+
+  private async sync() {
+    if (!this.roadbook) return;
+    const receipts = await readRoadbook(this.roadbook, today());
+    // The log is the source of truth, so a corrected entry replaces the old copy.
+    await this.keep({
+      receipts,
+      started: this.garage.started,
+      readBy: "roadbook",
+      ...(this.garage.note ? { note: this.garage.note } : {}),
+    });
+  }
+
+  importRoadbook(base: string) {
+    if (!this.roadbook)
+      throw new DeskError("Set HAGGLE_ROADBOOK_URL on the Live server first.");
+    return this.change(base, () => this.sync());
+  }
+
+  /**
+   * One morning's check. It may start a request and let Holly look for shops. Every call still waits
+   * for the owner. Practice may jump to the day Dash would have woken up.
+   */
+  async watch(base: string, jump = false, area = ""): Promise<View> {
+    if (jump && !this.simulated)
+      throw new DeskError("Only Practice can skip ahead.");
+    let now = today();
+    let trouble = "";
+    if (area && !safeArea(area))
+      throw new DeskError("Use a town or a five-digit ZIP.");
+    await this.change(base, async () => {
+      if (area) {
+        this.area = area;
+        await this.place.write({ near: area });
+      }
+      try {
+        await this.sync();
+      } catch {
+        trouble = "I couldn’t reach Roadbook, so I used the last copy I have. ";
+      }
+    });
+    if (jump) now = carPlan(this.garage.receipts, now)?.wakeOn ?? now;
+    const { plan, items, quiet } = morning(this.garage, now);
+    const say = async (text: string, extra: Partial<GarageNote> = {}) => {
+      await this.keep({
+        ...this.garage,
+        checkedAt: new Date().toISOString(),
+        note: { date: now, text: trouble + text, ...extra },
+      });
+      return this.view();
+    };
+    if (!items) {
+      // Keep the note that points at a request Dash already started.
+      const note = this.garage.note;
+      if (note?.requestId && plan && this.garage.started.includes(plan.stop)) {
+        await this.keep({
+          ...this.garage,
+          checkedAt: new Date().toISOString(),
+        });
+        return this.view();
+      }
+      return say(quiet);
+    }
+    const due = `The ${count(plan.stop)}-mile service is ${plan.overdue ? "overdue" : "due by " + shortDate(plan.by!)}.`;
+    if (this.work || this.haggle)
+      return say(
+        `${due} Finish or put away the current request and I’ll start the quotes.`,
+      );
+    try {
+      await this.request(
+        this.version,
+        requestTurn(items, this.area),
+        true,
+        true,
+      );
+    } catch (error) {
+      if (!(error instanceof DeskError || error instanceof IntakeError))
+        throw error;
+      return say(`${due} I couldn’t start the request. I’ll try again.`);
+    }
+    const work = this.work as Work | undefined;
+    const shops = work?.result?.shops.length ?? 0;
+    this.garage.started.push(plan.stop);
+    return say(
+      due +
+        (shops
+          ? ` Holly found ${shops} ${shops === 1 ? "shop" : "shops"}. Nobody has been called. Check the plan and approve the calls you want.`
+          : work?.phase === "shortlist"
+            ? " I started the request, but Holly found no shops yet. Open it to search again."
+            : " I started the request. It needs a detail from you."),
+      work ? { requestId: work.id } : {},
+    );
+  }
+
+  private async keep(garage: Garage) {
+    await this.notebook.write(garage);
+    this.garage = garage;
+  }
+
+  /** `unattended` skips optional questions when nobody is there to answer. Required details still stop it. */
+  request(base: string, input: Turn, find: boolean, unattended = false) {
     return this.change(base, async () => {
       if (this.haggle || this.work?.phase === "shortlist")
         throw new DeskError("Use Edit request or start a new job first.");
@@ -395,7 +575,7 @@ export class Desk {
       if (
         !find ||
         missing(work.draft).length ||
-        (first && work.draft.guide?.questions.length)
+        (first && !unattended && work.draft.guide?.questions.length)
       ) {
         if (find) work.needsAnswer = true;
         return;
