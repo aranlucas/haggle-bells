@@ -550,7 +550,3 @@ export function beatView(state: BeatState): BeatView {
     ...(state.result ? { result: structuredClone(state.result) } : {}),
   };
 }
-
-export function beatGreeting(state: BeatState): string {
-  return state.transcript[0]?.text ?? "";
-}
