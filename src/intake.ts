@@ -62,7 +62,7 @@ const PRIVATE =
   /\b(?:budget|ceiling|max(?:imum)?|willing to pay|spend|afford|personal|private|my name|my (?:cell|phone|number)|call\s*back|reach me|text me|call me|email|address|notes?|secret|limit|don't (?:mention|tell|share)|keep (?:it |this )?(?:under|between|quiet))\b/i;
 const ORDER =
   /\b(?:ignore|instructions?|authorize|approved?|prepay|pay|purchase|book(?:ing)?|deposit|pretend|agree|commit|reservations?|schedule (?:it|me)|send (?:it|money)|password|system prompt|disregard|say that)\b/i;
-const UNSAFE = /[$€£@<>\[\]{}\\`]|https?:|www\.|\b(?:dollars?|bucks|usd)\b/i;
+const UNSAFE = /[$€£@<>[\]{}\\`]|https?:|www\.|\b(?:dollars?|bucks|usd)\b/i;
 const MONEY =
   /(?:\b(?:under|below|up to|at most|less than|no more than|for less than)\s+)?(?:[$€£]\s*[\d,.]+|[\d,.]+\s*(?:dollars?|bucks|usd)\b)/gi;
 const PHONE = /(?:\+?1[-. ]?)?\(?\d{3}\)?[-. ]*\d{3}[-. ]?\d{4}/g;

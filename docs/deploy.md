@@ -10,6 +10,11 @@ The public repository is the source for both modes. A [Fly Sprite can expose ind
 
 ## Set up automatic releases
 
+The installed listener runs outside the checkout. Back up its `pull-main.sh`
+and install the version here before switching the repository to pnpm. It
+selects the lockfile from the commit it is deploying, so an older npm release
+can still be rolled back. Current releases continue to use `npm ci`.
+
 1. Start with the [private Sprite setup](../README.md#run-on-your-own-flyio-sprite). Register `http` with working directory `$HOME/haggle-bells` and the absolute path to its `sprite-start.sh` as its command. Set `HAGGLE_DATA` to the absolute path of `$HOME/haggle-bells/.data`. Keep `HAGGLE_URL`, `HAGGLE_MODEL_URL`, `HAGGLE_PRIVATE_ADDRESS=yes` and the phone configuration on this service. Leave `HAGGLE_PRACTICE` and `HAGGLE_LOCAL_DEMO` unset.
 2. On the Sprite, create `$HOME/.local/share/haggle-bells/deploy` with mode 700. Install [deploy-hook.mjs](../scripts/deploy-hook.mjs) and [pull-main.sh](../scripts/pull-main.sh) there. These two files stay outside releases. Update them separately and restart the listener if its code changes.
 3. In that directory generate a random 32-byte secret encoded as hex in `webhook.secret`. Keep it mode 600 and outside Git. The worker fetches the public repository over HTTPS without credentials.
