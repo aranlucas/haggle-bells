@@ -88,6 +88,49 @@ test("the shop owner's words become an all-in price, with itemized fees caught",
   assert.deepEqual(Object.keys(BEAT_SCENARIOS[0]!).length > 0, true);
 });
 
+test("warranty lengths, deadlines and sizes never become the price", () => {
+  for (const reply of [
+    "$340 with a 10-year warranty",
+    "340 dollars with a twelve month warranty",
+    "$340 within twenty-four hours",
+    "$340, done by 10 am on the 15th",
+    "$340 by 10:30 on 12/28",
+    "three hundred forty twelve month warranty",
+    "$340 with a 50-point inspection, 100% guaranteed",
+    "$340 with a 60k-mile warranty",
+    "$340 for the 12-by-14 floor",
+  ]) {
+    const parsed = parseBeatReply(reply);
+    assert.equal(parsed.kind === "offer" && parsed.total, 34_000, reply);
+  }
+  // A tax rate is not a dollar amount. Holly asks for the full total.
+  assert.deepEqual(parseBeatReply("$340 plus 10% tax"), { kind: "ask-fee" });
+  // The floor job opens at $1,900, which is not a model year.
+  assert.deepEqual(parseBeatReply("1900 plus 50 disposal fee"), {
+    kind: "offer",
+    total: 195_000,
+    base: 190_000,
+    fee: 5_000,
+    feeLabel: "disposal fee",
+  });
+});
+
+test("a refusal or a question never closes the deal", () => {
+  for (const reply of [
+    "I can't accept that",
+    "I can’t take it that low, sorry",
+    "I'm not sure",
+    "That's not okay",
+    "Are you sure?",
+    "Let me make sure first",
+    "Please don't hang up",
+  ])
+    assert.equal(parseBeatReply(reply).kind, "unclear", reply);
+  for (const reply of ["Okay, I can't argue with that", "Sure", "Why not, deal"])
+    assert.equal(parseBeatReply(reply).kind, "accept", reply);
+  assert.equal(parseBeatReply("I'm not interested").kind, "end");
+});
+
 test("reasons are counted only when they are new and useful", () => {
   assert.deepEqual(
     reasonsIn("$320 with a two-year warranty, same-day service and genuine parts."),
@@ -381,4 +424,83 @@ test("the call screen answers, transcribes a spoken offer and shows the scorecar
   assert.match(doc.body.textContent ?? "", /\$310/);
   assert.match(doc.body.textContent ?? "", /Reasons that landed/);
   assert.equal(speakBodies.length, 2);
+});
+
+test("a slow voice reply never talks over the next one", async (t) => {
+  const { JSDOM } = createRequire(import.meta.url)("jsdom");
+  const { outputFiles } = await build({
+    stdin: {
+      contents: `
+        import {createRoot} from "react-dom/client";
+        import {Challenge} from "./app/_components/challenge.tsx";
+        createRoot(document.body).render(<Challenge voice />);
+      `,
+      resolveDir: process.cwd(),
+      loader: "tsx",
+    },
+    jsx: "automatic",
+    bundle: true,
+    write: false,
+    define: { "process.env.NODE_ENV": '"production"' },
+  });
+  const { window: w } = new JSDOM("<body></body>", {
+    runScripts: "outside-only",
+    pretendToBeVisual: true,
+    url: "https://desk.test/?mode=challenge",
+  });
+  t.after(() => w.close());
+  const spoken: { text: string; finish: (ok: boolean) => void }[] = [];
+  let played = 0;
+  Object.assign(w.URL, {
+    createObjectURL: () => "blob:mock-audio",
+    revokeObjectURL: () => {},
+  });
+  w.Audio = class {
+    play() {
+      played++;
+      return Promise.resolve();
+    }
+    pause() {}
+  };
+  const opening = createBeat(() => 0);
+  w.fetch = async (url: string, init?: RequestInit) => {
+    const body = JSON.parse(String(init?.body));
+    if (url === "/api/speak")
+      return new Promise<Response>((resolve) =>
+        spoken.push({
+          text: body.text,
+          finish: (ok) =>
+            resolve(
+              new Response(new Uint8Array(128), { status: ok ? 200 : 502 }),
+            ),
+        }),
+      );
+    return Response.json(
+      body.action === "start"
+        ? { token: "call-token", view: beatView(opening) }
+        : { view: beatView(applyBeatOffer(opening, body.text)) },
+    );
+  };
+  w.eval(outputFiles[0]!.text);
+  const press = async (label: string) => {
+    const find = () =>
+      (
+        Array.from(
+          w.document.querySelectorAll("button"),
+        ) as HTMLButtonElement[]
+      ).find((b) => b.textContent?.includes(label) && !b.disabled);
+    await t.waitFor(() => assert.ok(find(), `missing button ${label}`));
+    find()!.click();
+  };
+  await press("Answer the phone");
+  await t.waitFor(() => assert.equal(spoken.length, 1));
+  await press("Add a warranty");
+  await press("Send offer");
+  await t.waitFor(() => assert.equal(spoken.length, 2));
+  spoken[1]!.finish(true);
+  await t.waitFor(() => assert.equal(played, 1));
+  spoken[0]!.finish(true);
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  assert.equal(played, 1, "the late greeting stays silent");
+  assert.match(w.document.body.textContent, /Holly is talking/);
 });
