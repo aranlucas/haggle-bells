@@ -239,7 +239,7 @@ export function beatAmounts(text: string): Cents[] {
     const decimal = match[2];
     // A model year or other small count is not a price unless it has a dollar mark.
     if (!marked && !decimal) {
-      if (whole >= 1900 && whole <= 2099) continue;
+      if (whole >= 2000 && whole <= 2099) continue;
       if (whole < 5) continue;
     }
     const cents = whole * 100 + (decimal ? Number(decimal.padEnd(2, "0")) : 0);
@@ -277,10 +277,34 @@ export function beatAmounts(text: string): Cents[] {
   return amounts;
 }
 
+const WORD = [...Object.keys(UNITS), ...Object.keys(TENS)].join("|");
+const TEN = Object.keys(TENS).join("|");
+const DIGIT = Object.keys(UNITS).slice(1, 10).join("|");
+const COUNT = `(?<![\\w$.,]|\\$\\s)(?:\\d[\\d,]*(?:\\.\\d+)?k?|(?:(?:${WORD}|hundred)[ -])+thousand|(?:${TEN})[ -](?:${DIGIT})|(?:a|one) hundred|${WORD})`;
+/** The low end of "24 to 48 hours" or "10-14 days". A dash needs digits, so "340 - 12 month" keeps its price. */
+const RANGE = `(?:(?<![\\w$.,]|\\$\\s)(?:(?:\\d{1,2}|${WORD})\\s+(?:to|or)\\s+|\\d{1,2}[-–]))?`;
+const MONTH =
+  "january|february|march|april|may|june|july|august|september|october|november|december|jan|feb|mar|apr|jun|jul|aug|sept?|oct|nov|dec";
+/** Numbers that measure time, distance, size or a rate. They sit beside a price and are never one. */
+const MEASURE = new RegExp(
+  [
+    `${RANGE}(?:${COUNT})[\\s-]*(?:%|(?:percent|(?:(?:business|working)\\s+)?days?|years?|yrs?|months?|mos?|weeks?|hours?|hrs?|minutes?|miles?|feet|foot|[ap]\\.?m|o['’]?clock|points?[\\s-]+(?:inspection|check))\\b)`,
+    `(?<![\\w$.,]|\\$\\s)(?:\\d{1,2}|${WORD})[\\s-]*(?:by|x)[\\s-]*(?:\\d{1,2}|${WORD})\\b`,
+    `\\b(?:${MONTH})\\.?\\s+\\d{1,2}(?:st|nd|rd|th)?\\b`,
+    String.raw`\bsince\s+(?:19|20)\d{2}\b`,
+    String.raw`(?<![\w$.,])\d{1,2}(?:st|nd|rd|th|:\d{2}|\/\d{1,2}(?:\/\d{2,4})?)\b`,
+  ].join("|"),
+  "gi",
+);
+
 const END =
   /\b(?:hang(?:ing)? up|goodbye|bye|end (?:the |this )?call|no deal|stop calling|not interested|walk(?:ing)? away|forget it)\b/i;
 const ACCEPT =
   /\b(?:deal|agreed?|okay|ok|sure|fine|done|accept(?:ed)?|take it|sounds good|works for me|let'?s do it|yes please|we have a deal|i'?ll take)\b/i;
+/** "I can't accept that", "I'm not sure" and "are you sure?" contain a yes but do not mean one. */
+const REFUSAL =
+  /\b(?:(?<!\bwhy )not|never|cannot|(?:ca|wo|do|does|did|is|are|would|could)n['’]?t)\b[^,.;!?—]*|\b(?:you|make) sure\b/g;
+const STAY = /\b(?:do not|don['’]?t) (?:hang up|walk away|end (?:the|this) call)\b/g;
 const INCLUSION =
   /\b(?:including|includes?|included|inclusive|out[- ]the[- ]door|all[- ]in|all[- ]inclusive|total|altogether|every(?:thing| fee| tax)?|fees? included|tax included|with (?:all |every )?(?:fees?|tax))\b/i;
 const FEE_TALK =
@@ -320,13 +344,13 @@ export type ParsedReply =
 
 /** Read a shop owner's reply: an all-in offer, an itemized fee, a deal or a goodbye. */
 export function parseBeatReply(input: string): ParsedReply {
-  const text = input.replace(/\s+/g, " ").trim();
+  const text = input.replace(MEASURE, "").replace(/\s+/g, " ").trim();
   if (!text) return { kind: "unclear" };
   const lower = text.toLowerCase();
   const amounts = beatAmounts(text);
   if (!amounts.length) {
-    if (END.test(lower)) return { kind: "end" };
-    if (ACCEPT.test(lower)) return { kind: "accept" };
+    if (END.test(lower.replace(STAY, ""))) return { kind: "end" };
+    if (ACCEPT.test(lower.replace(REFUSAL, ""))) return { kind: "accept" };
     if (
       ASK_FEE.test(lower) &&
       !/\b(?:included|including|inclusive|out[- ]the[- ]door|all[- ]in)\b/i.test(lower)

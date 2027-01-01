@@ -149,17 +149,37 @@ const NOT_DONE =
 const ADVICE =
   /^\W*(?:recommend\w*|declin\w*|suggest\w*|estimate\w*|deferred|future|next visit)\b/i;
 
-/** The full line behind a quote, unless it sits under a “Recommended” heading. */
-function lineFor(text: string, quote: string): string | undefined {
+/** A date starts a visit. A “next service” date belongs to the visit above it. */
+const startsVisit = (line: string) => DATE.test(line) && !NOT_DONE.test(line);
+/** Whether a visit's first line carries this date, and not 11/5 when asked about 1/5. */
+function datedOn(line: string, dateText: string) {
+  const at = flat(line).indexOf(flat(dateText));
+  return at >= 0 && !/\d/.test(flat(line)[at - 1] ?? "");
+}
+
+/** The full line behind a quote, unless it sits under a “Recommended” heading. The visit's own
+ * lines decide. Other lines count only when the visit does not have these words at all. */
+function lineFor(
+  text: string,
+  quote: string,
+  dateText: string,
+): string | undefined {
   const wanted = flat(quote).toLowerCase();
   if (wanted.length < 4) return;
   let advice = false;
+  let here = false;
+  let advised = false;
+  let elsewhere: string | undefined;
   for (const raw of text.split("\n")) {
+    if (startsVisit(raw)) here = datedOn(raw, dateText);
     if (!raw.trim() || dateIn(raw)) advice = false;
     if (ADVICE.test(raw)) advice = true;
-    if (flat(raw).toLowerCase().includes(wanted) && !advice) return flat(raw);
+    if (!flat(raw).toLowerCase().includes(wanted)) continue;
+    if (here && !advice) return flat(raw);
+    if (here) advised = true;
+    else if (!advice) elsewhere ??= flat(raw);
   }
-  return;
+  return advised ? undefined : elsewhere;
 }
 
 /** Services named in the advice on one visit, found without a model. */
@@ -168,8 +188,8 @@ function offeredOn(text: string, dateText: string): ItemId[] {
   let here = false;
   let advice = false;
   for (const line of text.split("\n")) {
-    if (DATE.test(line) && !NOT_DONE.test(line)) {
-      here = flat(line).includes(flat(dateText));
+    if (startsVisit(line)) {
+      here = datedOn(line, dateText);
       advice = false;
     }
     if (!line.trim()) advice = false;
@@ -200,8 +220,7 @@ export function plainReading(text: string): Reading[] {
   let current: Reading | undefined;
   for (const line of text.split("\n").map(flat)) {
     const dated = DATE.exec(line);
-    // A “next service” date belongs to the receipt above it.
-    if (dated && !NOT_DONE.test(line)) {
+    if (dated && startsVisit(line)) {
       current = {
         dateText: dated[0],
         milesText: "",
@@ -237,7 +256,7 @@ export function verify(text: string, readings: Reading[], now = today()) {
         : undefined;
     const work: Receipt["work"] = [];
     for (const { item, quote } of reading.work) {
-      const line = lineFor(text, quote);
+      const line = lineFor(text, quote, reading.dateText);
       const id = ITEM_IDS.find((known) => known === item);
       if (!line || !id || NOT_DONE.test(line) || !ITEMS[id].words.test(line))
         continue;

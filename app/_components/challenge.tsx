@@ -110,7 +110,11 @@ export function Challenge({
   const player = useRef<HTMLAudioElement | null>(null);
   const playerUrl = useRef<string | undefined>(undefined);
 
+  // A reply still loading when the next one starts must never play over it.
+  const speaking = useRef(0);
+
   function stopAudio() {
+    speaking.current++;
     player.current?.pause();
     player.current = null;
     if (playerUrl.current) URL.revokeObjectURL(playerUrl.current);
@@ -121,6 +125,7 @@ export function Challenge({
   useEffect(
     () => () => {
       cancelRecord.current();
+      speaking.current++;
       player.current?.pause();
       if (playerUrl.current) URL.revokeObjectURL(playerUrl.current);
     },
@@ -129,6 +134,7 @@ export function Challenge({
 
   async function play(line: string) {
     if (!voice || !line) return;
+    const turn = ++speaking.current;
     player.current?.pause();
     if (playerUrl.current) URL.revokeObjectURL(playerUrl.current);
     playerUrl.current = undefined;
@@ -148,6 +154,7 @@ export function Challenge({
       });
       if (!response.ok) throw new Error("Voice unavailable.");
       const audio = await response.blob();
+      if (turn !== speaking.current) return;
       if (!audio.size) throw new Error("Voice unavailable.");
       const url = URL.createObjectURL(audio);
       playerUrl.current = url;
@@ -157,8 +164,9 @@ export function Challenge({
         if (player.current === next) stopAudio();
       };
       await next.play();
-      setBlocked(false);
+      if (turn === speaking.current) setBlocked(false);
     } catch (error) {
+      if (turn !== speaking.current) return;
       player.current?.pause();
       player.current = null;
       if (playerUrl.current) URL.revokeObjectURL(playerUrl.current);

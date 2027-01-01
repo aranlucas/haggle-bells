@@ -7,6 +7,7 @@ import {
   sampleReceipts,
   SCHEDULE_SOURCE,
   shortDate,
+  today,
   wanted,
   type ItemId,
 } from "../../src/garage.ts";
@@ -328,7 +329,7 @@ export function Garage({ view, act }: Props) {
           : view.simulated
             ? "On a Live desk, a daily Sprite automation wakes Dash. He can start a request and find shops. Only you can approve a call."
             : garage.checkedAt
-              ? `Dash last checked ${shortDate(garage.checkedAt.slice(0, 10))}. He can start a request and find shops. Only you can approve a call.`
+              ? `Dash last checked ${shortDate(today(new Date(garage.checkedAt)))}. He can start a request and find shops. Only you can approve a call.`
               : "Dash hasn’t run a daily check yet. He can start a request and find shops. Only you can approve a call."}
       </p>
       <div className="garage-foot">
