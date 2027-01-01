@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { test } from "node:test";
+import { test } from "vitest";
 import { checkNotes, clarify, incompletePrice } from "../src/check-notes.ts";
 import type { Line } from "../src/types.ts";
 

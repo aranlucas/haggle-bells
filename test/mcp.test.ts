@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
-import { after, before, test } from "node:test";
+import { test, afterAll, beforeAll } from "vitest";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
@@ -69,7 +69,7 @@ function setEnv(name: string, value: string | undefined): void {
   }
 }
 
-before(async () => {
+beforeAll(async () => {
   upstream = createServer((request, response) => {
     let body = "";
     request.on("data", (chunk: Buffer) => (body += chunk.toString()));
@@ -112,7 +112,7 @@ before(async () => {
   upstreamUrl = `http://127.0.0.1:${(upstream.address() as AddressInfo).port}`;
 });
 
-after(async () => {
+afterAll(async () => {
   await new Promise<void>((resolve) => {
     upstream.close(() => resolve());
     upstream.closeAllConnections();

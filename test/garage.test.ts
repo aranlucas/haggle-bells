@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { test } from "node:test";
+import { test } from "vitest";
 import { build } from "esbuild";
 import {
   carPlan,
@@ -259,7 +259,7 @@ test("an unattended desk finds shops, keeps the notebook and leaves every call w
   const dir = await mkdtemp(join(tmpdir(), "bells-garage-"));
   const old = process.env;
   process.env = { ...old, HAGGLE_DATA: dir, HAGGLE_PRACTICE: "yes" };
-  t.after(async () => {
+  t.onTestFinished(async () => {
     process.env = old;
     await rm(dir, { recursive: true, force: true });
   });

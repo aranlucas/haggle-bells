@@ -3,7 +3,7 @@ import { createHmac, randomBytes } from "node:crypto";
 import { once } from "node:events";
 import type { Server } from "node:http";
 import type { AddressInfo } from "node:net";
-import { test, type TestContext } from "node:test";
+import { test, vi, type TestContext } from "vitest";
 import { demoServer } from "../scripts/serve-demo.mjs";
 import { questionsFor } from "../scripts/practice-questions.ts";
 import { hookServer, latestOnly } from "../scripts/deploy-hook.mjs";
@@ -11,7 +11,7 @@ import { hookServer, latestOnly } from "../scripts/deploy-hook.mjs";
 async function listen(t: TestContext, server: Server) {
   server.listen(0, "127.0.0.1");
   await once(server, "listening");
-  t.after(() => {
+  t.onTestFinished(() => {
     server.close();
     server.closeAllConnections();
   });
@@ -293,11 +293,11 @@ test("single site forwards only practice data, never owner credentials", async (
     HAGGLE_SINGLE_SITE: "yes",
     HAGGLE_URL: "https://desk.test",
   };
-  t.after(() => {
+  t.onTestFinished(() => {
     process.env = old;
   });
   let forwarded = 0;
-  t.mock.method(globalThis, "fetch", async (url: string, init: RequestInit) => {
+  vi.stubGlobal("fetch", async (url: string, init: RequestInit) => {
     assert.equal(url, "http://127.0.0.1:8090/practice");
     const headers = new Headers(init.headers);
     assert.equal(headers.has("cookie"), false);

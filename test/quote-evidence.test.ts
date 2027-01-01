@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { test } from "node:test";
+import { test } from "vitest";
 import { Haggle } from "../src/engine.ts";
 import { amountsIn, firmAmount } from "../src/money.ts";
 import { findLeverage, planBargain } from "../src/plan.ts";

@@ -5,7 +5,7 @@ import { mkdtemp, readFile, rm, symlink } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { test } from "node:test";
+import { test, vi } from "vitest";
 import { promisify } from "node:util";
 import { createServer } from "node:http";
 import { emptyView } from "../src/view.ts";
@@ -15,7 +15,7 @@ const { JSDOM, VirtualConsole } = createRequire(import.meta.url)("jsdom");
 
 test("hosted Practice recovers from expiry without losing tab drafts or replaying reset", async (t) => {
   const out = await mkdtemp(join(tmpdir(), "bells-expiry-"));
-  t.after(() => rm(out, { recursive: true, force: true }));
+  t.onTestFinished(() => rm(out, { recursive: true, force: true }));
   await promisify(execFile)(process.execPath, [
     "web/build.mjs",
     out,
@@ -53,37 +53,37 @@ test("hosted Practice recovers from expiry without losing tab drafts or replayin
       });
     },
   });
-  t.after(() => window.close());
+  t.onTestFinished(() => window.close());
   const doc = window.document;
   const click = async (selector: string) => {
-    await t.waitFor(() => assert.ok(doc.querySelector(selector)));
+    await vi.waitFor(() => assert.ok(doc.querySelector(selector)));
     doc.querySelector<HTMLButtonElement>(selector)!.click();
   };
   await click(".sample");
   await click(".requests button");
-  await t.waitFor(() =>
+  await vi.waitFor(() =>
     assert.match(doc.querySelector("#requests")!.textContent, /Draft/),
   );
   await click(".sample");
   await click(".start button.primary");
   await click("button.reset");
-  await t.waitFor(() => assert.match(doc.body.textContent, /Retry later/));
+  await vi.waitFor(() => assert.match(doc.body.textContent, /Retry later/));
   await click("button.reset");
-  await t.waitFor(() => assert.ok(doc.querySelector("#need")));
+  await vi.waitFor(() => assert.ok(doc.querySelector("#need")));
   assert.match(doc.querySelector('[role="alert"]')!.textContent, /expired/i);
   const picker = doc.querySelector<HTMLSelectElement>("#requests")!;
   assert.equal(picker.options.length, 2);
   assert.match(picker.options[1]!.text, /Draft/);
   picker.selectedIndex = 1;
   picker.dispatchEvent(new window.Event("change", { bubbles: true }));
-  await t.waitFor(() =>
+  await vi.waitFor(() =>
     assert.equal(
       doc.querySelector<HTMLTextAreaElement>("#need")!.value,
       SAMPLE,
     ),
   );
   await click(".start button.primary");
-  await t.waitFor(() => assert.ok(doc.querySelector("button.reset")));
+  await vi.waitFor(() => assert.ok(doc.querySelector("button.reset")));
   assert.equal(doc.querySelector('[role="alert"]'), null);
   assert.deepEqual(
     sent.map(({ action, token }) => [action, token]),
@@ -98,7 +98,7 @@ test("hosted Practice recovers from expiry without losing tab drafts or replayin
 
 test("hosted Practice isolates tabs, researches an oil change and uses only simulated calls", async (t) => {
   const out = await mkdtemp(join(tmpdir(), "bells-hosted-"));
-  t.after(() => rm(out, { recursive: true, force: true }));
+  t.onTestFinished(() => rm(out, { recursive: true, force: true }));
   await promisify(execFile)(process.execPath, [
     "web/build.mjs",
     out,
@@ -116,13 +116,13 @@ test("hosted Practice isolates tabs, researches an oil change and uses only simu
     HAGGLE_PACE: "0",
   };
   delete process.env["ZEROROUTER_API_KEY"];
-  t.after(() => {
+  t.onTestFinished(() => {
     process.env = old;
   });
   const http = globalThis.fetch;
   const upstream: string[] = [];
   let unavailable = false;
-  t.mock.method(globalThis, "fetch", async (url: string, init: RequestInit) => {
+  vi.stubGlobal("fetch", async (url: string, init: RequestInit) => {
     upstream.push(String(url));
     if (unavailable) return new Response(null, { status: 503 });
     if (String(url).endsWith("/search")) return Response.json({ results: [] });
@@ -194,7 +194,7 @@ test("hosted Practice isolates tabs, researches an oil change and uses only simu
   const { connect } = await import(join(out, "pip.mjs"));
   const server = createServer(connect(process.env["HAGGLE_MODEL_URL"]));
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
-  t.after(() => {
+  t.onTestFinished(() => {
     server.close();
   });
   const address = server.address();
@@ -246,9 +246,9 @@ test("hosted Practice isolates tabs, researches an oil change and uses only simu
       });
     },
   });
-  t.after(() => window.close());
+  t.onTestFinished(() => window.close());
   const doc = window.document;
-  await t.waitFor(() => assert.ok(doc.querySelector("#need")));
+  await vi.waitFor(() => assert.ok(doc.querySelector("#need")));
   assert.equal(
     doc.querySelector(".modes [aria-current]")?.textContent,
     "Practice",
@@ -263,7 +263,7 @@ test("hosted Practice isolates tabs, researches an oil change and uses only simu
   );
   assert.equal(doc.querySelector("#my-quotes"), null);
   const submit = async (selector: string) => {
-    await t.waitFor(() => assert.ok(doc.querySelector(selector)));
+    await vi.waitFor(() => assert.ok(doc.querySelector(selector)));
     doc.querySelector<HTMLButtonElement>(selector)!.click();
   };
   const type = (selector: string, value: string) => {
@@ -279,14 +279,14 @@ test("hosted Practice isolates tabs, researches an oil change and uses only simu
   assert.deepEqual(requests, []);
   type("#need", "I need an oil change. My budget is $138.");
   await submit(".requests button");
-  await t.waitFor(() =>
+  await vi.waitFor(() =>
     assert.equal(doc.querySelector<HTMLTextAreaElement>("#need")?.value, ""),
   );
   const picker = doc.querySelector<HTMLSelectElement>("#requests")!;
   assert.match(picker.options[1]!.text, /Draft · I need an oil change/);
   picker.selectedIndex = 1;
   picker.dispatchEvent(new window.Event("change", { bubbles: true }));
-  await t.waitFor(() =>
+  await vi.waitFor(() =>
     assert.match(
       doc.querySelector<HTMLTextAreaElement>("#need")!.value,
       /oil change/,
@@ -295,7 +295,7 @@ test("hosted Practice isolates tabs, researches an oil change and uses only simu
   await submit(".start button.primary");
   // These transitions now wait for the server and real Board writes on the release runner.
   const serverWait = { timeout: 15_000, interval: 50 };
-  await t.waitFor(
+  await vi.waitFor(
     () =>
       assert.ok(
         doc.querySelector("#answer"),
@@ -316,12 +316,12 @@ test("hosted Practice isolates tabs, researches an oil change and uses only simu
     "#answer",
     "Seattle, 2020 Subaru Forester, full synthetic with a filter.",
   );
-  await t.waitFor(() =>
+  await vi.waitFor(() =>
     assert.ok(doc.querySelector("input[name=oil][value=synthetic]:checked")),
   );
   assert.ok(doc.querySelector(".intake input[type=checkbox]:checked"));
   await submit(".intake button.primary");
-  await t.waitFor(
+  await vi.waitFor(
     () => assert.equal(doc.querySelectorAll(".shop .script").length, 1),
     serverWait,
   );
@@ -349,7 +349,7 @@ test("hosted Practice isolates tabs, researches an oil change and uses only simu
       .status,
     200,
   );
-  await t.waitFor(
+  await vi.waitFor(
     async () => assert.equal((await read()).quotes[0]?.total, 7800),
     serverWait,
   );
@@ -395,7 +395,7 @@ test("hosted Practice isolates tabs, researches an oil change and uses only simu
 // Exercise the actual file judges receive, including its bundled assets and approval controls.
 test("the one-file demo takes an uncertain driver from a blank request to a saved practice quote", async (t) => {
   const out = await mkdtemp(join(tmpdir(), "bells-preview-"));
-  t.after(() => rm(out, { recursive: true, force: true }));
+  t.onTestFinished(() => rm(out, { recursive: true, force: true }));
   await promisify(execFile)(process.execPath, ["web/build.mjs", out]);
   const html = await readFile(join(out, "index.html"), "utf8");
   assert.match(html, /default-src 'none'/);
@@ -431,7 +431,7 @@ test("the one-file demo takes an uncertain driver from a blank request to a save
       });
     },
   });
-  t.after(() => window.close());
+  t.onTestFinished(() => window.close());
   const doc = window.document;
   const root = doc.querySelector("#root")!;
   const urls = [
@@ -446,7 +446,7 @@ test("the one-file demo takes an uncertain driver from a blank request to a save
       name.test((el.getAttribute("aria-label") || el.textContent).trim()),
     );
   async function press(name: RegExp) {
-    await t.waitFor(
+    await vi.waitFor(
       () =>
         assert.ok(button(name)?.matches(":enabled"), "Expected button " + name),
       { timeout: 5_000, interval: 20 },
@@ -454,7 +454,7 @@ test("the one-file demo takes an uncertain driver from a blank request to a save
     button(name)!.click();
   }
   const shows = (pattern: RegExp) =>
-    t.waitFor(() => assert.match(root.textContent, pattern), {
+    vi.waitFor(() => assert.match(root.textContent, pattern), {
       timeout: 15_000,
       interval: 20,
     });
@@ -462,7 +462,7 @@ test("the one-file demo takes an uncertain driver from a blank request to a save
   await press(/^Check my request/);
   await shows(/Describe a job/);
   await press(/Try the Subaru example/);
-  await t.waitFor(() =>
+  await vi.waitFor(() =>
     assert.equal(
       doc.querySelector<HTMLTextAreaElement>("#need")?.value,
       SAMPLE,
@@ -519,7 +519,7 @@ test("the one-file demo takes an uncertain driver from a blank request to a save
   await shows(/You picked Brake Dancers/);
   assert.match(root.textContent, /Nothing was booked or purchased/);
   await press(/^New request$/);
-  await t.waitFor(() =>
+  await vi.waitFor(() =>
     assert.equal(doc.querySelector<HTMLTextAreaElement>("#need")?.value, ""),
   );
   const picker = doc.querySelector<HTMLSelectElement>("#requests")!;

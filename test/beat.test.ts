@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
-import { test } from "node:test";
+import { test, vi } from "vitest";
 import { build } from "esbuild";
 import {
   applyBeatOffer,
@@ -332,7 +332,7 @@ test("the call screen answers, transcribes a spoken offer and shows the scorecar
     pretendToBeVisual: true,
     url: "https://desk.test/?mode=challenge",
   });
-  t.after(() => w.close());
+  t.onTestFinished(() => w.close());
   w.navigator.mediaDevices = {
     getUserMedia: async () => ({
       getTracks: () => [{ stop() {} }],
@@ -396,18 +396,18 @@ test("the call screen answers, transcribes a spoken offer and shows the scorecar
       (b) => b.textContent?.includes(label),
     );
   const press = async (label: string) => {
-    await t.waitFor(() => assert.ok(button(label), `missing button ${label}`));
+    await vi.waitFor(() => assert.ok(button(label), `missing button ${label}`));
     button(label)!.click();
   };
-  await t.waitFor(() => assert.ok(button("Answer the phone")));
+  await vi.waitFor(() => assert.ok(button("Answer the phone")));
   assert.match(doc.querySelector(".modes")!.textContent, /Challenge/);
   assert.ok(doc.querySelector('.modes a[href="/"]'));
   await press("Answer the phone");
-  await t.waitFor(() =>
+  await vi.waitFor(() =>
     assert.ok(doc.body.textContent?.includes("Another shop quoted $295")),
   );
   assert.deepEqual(beatBodies[0], { action: "start" });
-  await t.waitFor(() => assert.equal(speakBodies.length, 1));
+  await vi.waitFor(() => assert.equal(speakBodies.length, 1));
   assert.match(
     (speakBodies[0] as { text: string }).text,
     /Holly from Haggle Bells/,
@@ -415,13 +415,13 @@ test("the call screen answers, transcribes a spoken offer and shows the scorecar
 
   await press("Speak your reply");
   await press("Stop and transcribe");
-  await t.waitFor(() => assert.equal(dictateCalls.length, 1));
+  await vi.waitFor(() => assert.equal(dictateCalls.length, 1));
   const field = doc.querySelector("#offer") as HTMLTextAreaElement;
-  await t.waitFor(() =>
+  await vi.waitFor(() =>
     assert.match(field.value, /two-year warranty and same-day service/),
   );
   await press("Send offer");
-  await t.waitFor(() =>
+  await vi.waitFor(() =>
     assert.match(doc.body.textContent ?? "", /You beat the elf/),
   );
   assert.deepEqual(beatBodies[1], {
@@ -456,7 +456,7 @@ test("a slow voice reply never talks over the next one", async (t) => {
     pretendToBeVisual: true,
     url: "https://desk.test/?mode=challenge",
   });
-  t.after(() => w.close());
+  t.onTestFinished(() => w.close());
   const spoken: { text: string; finish: (ok: boolean) => void }[] = [];
   let played = 0;
   Object.assign(w.URL, {
@@ -497,16 +497,16 @@ test("a slow voice reply never talks over the next one", async (t) => {
           w.document.querySelectorAll("button"),
         ) as HTMLButtonElement[]
       ).find((b) => b.textContent?.includes(label) && !b.disabled);
-    await t.waitFor(() => assert.ok(find(), `missing button ${label}`));
+    await vi.waitFor(() => assert.ok(find(), `missing button ${label}`));
     find()!.click();
   };
   await press("Answer the phone");
-  await t.waitFor(() => assert.equal(spoken.length, 1));
+  await vi.waitFor(() => assert.equal(spoken.length, 1));
   await press("Add a warranty");
   await press("Send offer");
-  await t.waitFor(() => assert.equal(spoken.length, 2));
+  await vi.waitFor(() => assert.equal(spoken.length, 2));
   spoken[1]!.finish(true);
-  await t.waitFor(() => assert.equal(played, 1));
+  await vi.waitFor(() => assert.equal(played, 1));
   spoken[0]!.finish(true);
   await new Promise((resolve) => setTimeout(resolve, 50));
   assert.equal(played, 1, "the late greeting stays silent");

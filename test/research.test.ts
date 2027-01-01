@@ -1,7 +1,7 @@
 import { rankPages } from "../agent/lib/pinecone.ts";
 import { researchSummary } from "../src/workshop.ts";
 import assert from "node:assert/strict";
-import { test } from "node:test";
+import { test } from "vitest";
 import { publicAddress, readPage } from "../agent/lib/page.ts";
 import { research } from "../src/research.ts";
 import { publishedLine } from "../src/shortlist.ts";
