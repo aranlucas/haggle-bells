@@ -281,11 +281,17 @@ const WORD = [...Object.keys(UNITS), ...Object.keys(TENS)].join("|");
 const TEN = Object.keys(TENS).join("|");
 const DIGIT = Object.keys(UNITS).slice(1, 10).join("|");
 const COUNT = `(?<![\\w$.,]|\\$\\s)(?:\\d[\\d,]*(?:\\.\\d+)?k?|(?:(?:${WORD}|hundred)[ -])+thousand|(?:${TEN})[ -](?:${DIGIT})|(?:a|one) hundred|${WORD})`;
+/** The low end of "24 to 48 hours" or "10-14 days". A dash needs digits, so "340 - 12 month" keeps its price. */
+const RANGE = `(?:(?<![\\w$.,]|\\$\\s)(?:(?:\\d{1,2}|${WORD})\\s+(?:to|or)\\s+|\\d{1,2}[-–]))?`;
+const MONTH =
+  "january|february|march|april|may|june|july|august|september|october|november|december|jan|feb|mar|apr|jun|jul|aug|sept?|oct|nov|dec";
 /** Numbers that measure time, distance, size or a rate. They sit beside a price and are never one. */
 const MEASURE = new RegExp(
   [
-    `${COUNT}[\\s-]*(?:%|(?:percent|years?|yrs?|months?|weeks?|days?|hours?|hrs?|minutes?|miles?|feet|foot|[ap]\\.?m|o['’]?clock|points?[\\s-]+(?:inspection|check))\\b)`,
-    `${COUNT}[\\s-]*(?:by|x)[\\s-]*(?:\\d+|${WORD})\\b`,
+    `${RANGE}(?:${COUNT})[\\s-]*(?:%|(?:percent|(?:(?:business|working)\\s+)?days?|years?|yrs?|months?|mos?|weeks?|hours?|hrs?|minutes?|miles?|feet|foot|[ap]\\.?m|o['’]?clock|points?[\\s-]+(?:inspection|check))\\b)`,
+    `(?<![\\w$.,]|\\$\\s)(?:\\d{1,2}|${WORD})[\\s-]*(?:by|x)[\\s-]*(?:\\d{1,2}|${WORD})\\b`,
+    `\\b(?:${MONTH})\\.?\\s+\\d{1,2}(?:st|nd|rd|th)?\\b`,
+    String.raw`\bsince\s+(?:19|20)\d{2}\b`,
     String.raw`(?<![\w$.,])\d{1,2}(?:st|nd|rd|th|:\d{2}|\/\d{1,2}(?:\/\d{2,4})?)\b`,
   ].join("|"),
   "gi",

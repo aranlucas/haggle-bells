@@ -99,6 +99,14 @@ test("warranty lengths, deadlines and sizes never become the price", () => {
     "$340 with a 50-point inspection, 100% guaranteed",
     "$340 with a 60k-mile warranty",
     "$340 for the 12-by-14 floor",
+    "$340 in 24 to 48 hours",
+    "$340, ready in 10-14 days",
+    "$340 in three to five business days",
+    "340 - 12 month warranty",
+    "340 by 5 pm",
+    "$340 on December 15",
+    "$340 with a 12 mo warranty",
+    "Family shop since 1985, $340",
   ]) {
     const parsed = parseBeatReply(reply);
     assert.equal(parsed.kind === "offer" && parsed.total, 34_000, reply);
