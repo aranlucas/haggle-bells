@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import test from "node:test";
+import { test, vi } from "vitest";
 import { WorkOS } from "@workos-inc/node";
 import { workosLogin } from "../src/workos.ts";
 
@@ -14,7 +14,7 @@ const desk = {
 };
 const start = desk.self + "/eve/v1/board/workos";
 
-test("AuthKit binds Live to the initiating browser and verified owner", async (t) => {
+test("AuthKit binds Live to the initiating browser and verified owner", async () => {
   const auth = new WorkOS(config.apiKey).userManagement;
   const login = (request: Request) => workosLogin(request, desk, config, auth);
   const response = await login(new Request(start));
@@ -34,21 +34,19 @@ test("AuthKit binds Live to the initiating browser and verified owner", async (t
     );
   let identity = { email: "stranger@example.org", emailVerified: true };
   let impersonator = false;
-  const exchange = t.mock.method(
-    auth,
-    "authenticateWithCode",
-    async (input: { codeVerifier: string }) => {
+  const exchange = vi.fn(async (input: { codeVerifier: string }) => {
       assert.equal(input.codeVerifier, ticket.split(".")[1]);
       return { user: identity, impersonator: impersonator ? {} : undefined };
     },
   );
+  Object.assign(auth, { authenticateWithCode: exchange });
   const denied = (result: Response) => {
     assert.equal(result.headers.get("location"), "/?mode=live&auth=failed");
     assert.doesNotMatch(result.headers.get("set-cookie")!, /haggle_owner/);
   };
   denied(await finish("wrong"));
   denied(await finish(state, ""));
-  assert.equal(exchange.mock.callCount(), 0);
+  assert.equal(exchange.mock.calls.length, 0);
   denied(await finish());
   identity = { email: config.email, emailVerified: false };
   denied(await finish());
@@ -62,7 +60,7 @@ test("AuthKit binds Live to the initiating browser and verified owner", async (t
     desk.ownerCookie(),
     cookie.replace(/=.+?;/, "=;").replace("Max-Age=600", "Max-Age=0"),
   ]);
-  exchange.mock.mockImplementationOnce(async () => {
+  exchange.mockImplementationOnce(async () => {
     throw new Error("provider failed");
   });
   denied(await finish());

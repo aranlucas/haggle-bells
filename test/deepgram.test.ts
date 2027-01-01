@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
-import { test } from "node:test";
+import { test, vi } from "vitest";
 import { build } from "esbuild";
 import { dictate, speak } from "../src/deepgram.ts";
 
@@ -94,7 +94,7 @@ test("voice cancellation sends nothing and transcription only edits the draft", 
     pretendToBeVisual: true,
     url: "https://desk.test/",
   });
-  t.after(() => w.close());
+  t.onTestFinished(() => w.close());
   const sent: string[] = [];
   let released = false;
   w.navigator.mediaDevices = {
@@ -132,12 +132,12 @@ test("voice cancellation sends nothing and transcription only edits the draft", 
       Array.from<HTMLButtonElement>(w.document.querySelectorAll("button")).find(
         (b) => b.textContent.includes(text),
       );
-    await t.waitFor(() => assert.ok(find()));
+    await vi.waitFor(() => assert.ok(find()));
     find()!.click();
   };
   await click("Try the Subaru");
   const field = w.document.querySelector("#need");
-  await t.waitFor(() => assert.ok(field.value));
+  await vi.waitFor(() => assert.ok(field.value));
   const draft = field.value;
   await click("Speak your request");
   await click("Cancel");
@@ -145,7 +145,7 @@ test("voice cancellation sends nothing and transcription only edits the draft", 
   assert.deepEqual(sent, []);
   await click("Speak your request");
   await click("Stop and transcribe");
-  await t.waitFor(() => assert.equal(field.value, draft + " In Seattle."));
+  await vi.waitFor(() => assert.equal(field.value, draft + " In Seattle."));
   assert.deepEqual(sent, ["/api/dictate"]);
   assert.equal(field.disabled, false);
 });

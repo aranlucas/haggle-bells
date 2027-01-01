@@ -2,13 +2,13 @@ import assert from "node:assert/strict";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { test } from "node:test";
+import { test, vi } from "vitest";
 import { Pairing } from "../src/pairing.ts";
 import { PrivateFile, SignIn, type Grant } from "../src/signin.ts";
 
 test("DIGITS registers native loopback and HTTPS web clients with exactly their own redirect", async (t) => {
   const data = await mkdtemp(join(tmpdir(), "elf-oauth-test-"));
-  t.after(() => rm(data, { recursive: true, force: true }));
+  t.onTestFinished(() => rm(data, { recursive: true, force: true }));
   const gateway = "https://calls.example";
   const done = "/eve/v1/board/signin/done";
   const issuer = "https://auth.example";
@@ -73,8 +73,9 @@ test("DIGITS registers native loopback and HTTPS web clients with exactly their 
 
 test("a browser code expires, is bound to this desk, limits guesses and works only once", async (t) => {
   const data = await mkdtemp(join(tmpdir(), "elf-browser-"));
-  t.after(() => rm(data, { recursive: true, force: true }));
-  t.mock.timers.enable({ apis: ["Date"] });
+  t.onTestFinished(() => rm(data, { recursive: true, force: true }));
+  vi.useFakeTimers({ toFake: ["Date"] });
+  t.onTestFinished(() => { vi.useRealTimers(); });
   const signed = new Pairing(data, "first");
   const desk = new Pairing(data, "first");
   const { code } = await signed.issue();
@@ -93,6 +94,6 @@ test("a browser code expires, is bound to this desk, limits guesses and works on
   assert.equal(await desk.redeem(bad.code), false);
 
   const stale = await signed.issue();
-  t.mock.timers.tick(300_000);
+  vi.advanceTimersByTime(300_000);
   assert.equal(await desk.redeem(stale.code), false);
 });

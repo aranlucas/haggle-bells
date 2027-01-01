@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { checked, postsFor, textOf } from "../src/posts.ts";
-import { test } from "node:test";
+import { test } from "vitest";
 import { callFields, sections } from "../src/brief.ts";
 import { auditCall } from "../src/audit.ts";
 import { DigitsCaller } from "../src/digits.ts";

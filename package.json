@@ -9,7 +9,7 @@
     "build": "eve build && next build",
     "start": "next start",
     "typecheck": "tsc --noEmit",
-    "test": "node --test 'test/*.test.ts'",
+    "test": "vitest run --config test/vitest.config.ts",
     "check": "pnpm run lint && pnpm run typecheck && pnpm test",
     "build:preview": "node web/build.mjs",
     "build:demo": "node web/build.mjs dist-demo --with-login",
@@ -51,7 +51,8 @@
     "oxlint": "1.100.0",
     "oxlint-tsgolint": "7.1.2000",
     "portless": "0.19.0",
-    "typescript": "^7.1.2"
+    "typescript": "^7.1.2",
+    "vitest": "5.1.2"
   },
   "lint-staged": {
     "*.{js,jsx,ts,tsx,mjs,cjs,mts,cts}": "oxlint --config oxlint.existing.json"

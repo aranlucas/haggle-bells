@@ -12,7 +12,7 @@ import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { after, before, test } from "node:test";
+import { test, afterAll, beforeAll } from "vitest";
 import { Client } from "eve/client";
 import { board as openBoard } from "@vercel/board";
 import { local } from "@vercel/board/backend-local";
@@ -352,7 +352,7 @@ async function say(
   return (await delivery.result()).reply ?? "";
 }
 
-before(async () => {
+beforeAll(async () => {
   directory = await mkdtemp(path.join(tmpdir(), "haggle-"));
 
   for (const name of ["agent", "mcp", "src", "package.json", "tsconfig.json"]) {
@@ -420,7 +420,7 @@ before(async () => {
   await start();
 });
 
-after(async () => {
+afterAll(async () => {
   await stop();
   await search.close();
   server.closeAllConnections();

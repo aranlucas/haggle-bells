@@ -1,5 +1,5 @@
 import { strict as assert } from "node:assert";
-import { test } from "node:test";
+import { test } from "vitest";
 import { estimates, requestStatus } from "../agent/lib/radio.ts";
 import { Haggle } from "../src/engine.ts";
 import { coordinate, SAMPLE, scopeFor, searchBrief } from "../src/intake.ts";

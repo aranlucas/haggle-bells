@@ -3,7 +3,7 @@ import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
-import { test, type TestContext } from "node:test";
+import { test, type TestContext } from "vitest";
 import { board } from "@vercel/board";
 import { local } from "@vercel/board/backend-local";
 import { Desk } from "../agent/lib/desk.ts";
@@ -30,7 +30,7 @@ async function isolated(t: TestContext) {
     HAGGLE_AREA: "Wrongtown",
     HAGGLE_GATEWAY: "https://never-dial.invalid",
   };
-  t.after(async () => {
+  t.onTestFinished(async () => {
     process.env = old;
     await rm(data, { recursive: true, force: true, maxRetries: 3 });
   });

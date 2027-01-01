@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { test } from "node:test";
+import { test } from "vitest";
 import { createOpenAICompatible } from "@ai-sdk/openai-compatible";
 import { shopResponses } from "../agent/lib/simulation.ts";
 import { Haggle } from "../src/engine.ts";
